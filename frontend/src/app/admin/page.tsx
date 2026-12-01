@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ScrollTextIcon, UsersIcon } from "lucide-react";
+import {
+  BriefcaseIcon,
+  ClipboardListIcon,
+  GraduationCapIcon,
+  ScrollTextIcon,
+  UsersIcon,
+} from "lucide-react";
+import { AdminNav } from "@/components/admin/admin-nav";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +20,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
 
 function AdminHomeContent() {
   const { user, isSuperAdmin, hasPermission } = useAuth();
@@ -20,27 +28,73 @@ function AdminHomeContent() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Admin Console
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Internal management workspace for {user.full_name}
-          </p>
-        </div>
-        <Badge variant="secondary">{user.role}</Badge>
-      </div>
+      <PageHeader
+        title="Admin Console"
+        description={`Internal operations workspace for ${user.full_name}`}
+        actions={<Badge variant="secondary">{user.role}</Badge>}
+      />
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {isSuperAdmin && (
+      <AdminNav />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {hasPermission("jobs:write") ? (
           <Card>
             <CardHeader>
-              <UsersIcon className="size-5 text-muted-foreground" />
+              <BriefcaseIcon className="size-5 text-primary" aria-hidden="true" />
+              <CardTitle>Jobs &amp; Companies</CardTitle>
+              <CardDescription>
+                Create, schedule, publish, and archive curated vacancies.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/admin/jobs">Manage Jobs</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {hasPermission("applications:read") ? (
+          <Card>
+            <CardHeader>
+              <ClipboardListIcon className="size-5 text-primary" aria-hidden="true" />
+              <CardTitle>Applicant Pipeline</CardTitle>
+              <CardDescription>
+                Review submissions, update statuses, and audit CV access.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/admin/applications">View Applications</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {hasPermission("courses:write") ? (
+          <Card>
+            <CardHeader>
+              <GraduationCapIcon className="size-5 text-primary" aria-hidden="true" />
+              <CardTitle>Courses &amp; Curriculum</CardTitle>
+              <CardDescription>
+                Manage courses, modules, lessons, and downloadable resources.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/admin/courses">Manage Courses</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {isSuperAdmin ? (
+          <Card>
+            <CardHeader>
+              <UsersIcon className="size-5 text-primary" aria-hidden="true" />
               <CardTitle>Staff &amp; RBAC</CardTitle>
               <CardDescription>
-                Create internal ADMIN staff accounts and assign granular
-                permissions.
+                Create internal ADMIN accounts and assign granular permissions.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -49,12 +103,12 @@ function AdminHomeContent() {
               </Button>
             </CardContent>
           </Card>
-        )}
+        ) : null}
 
-        {hasPermission("audit:read") && (
+        {hasPermission("audit:read") ? (
           <Card>
             <CardHeader>
-              <ScrollTextIcon className="size-5 text-muted-foreground" />
+              <ScrollTextIcon className="size-5 text-primary" aria-hidden="true" />
               <CardTitle>Audit Logs</CardTitle>
               <CardDescription>
                 Inspect immutable security, RBAC, and administrative event logs.
@@ -66,7 +120,7 @@ function AdminHomeContent() {
               </Button>
             </CardContent>
           </Card>
-        )}
+        ) : null}
       </div>
     </div>
   );

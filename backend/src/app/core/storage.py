@@ -26,6 +26,17 @@ def sanitize_filename(filename: str, *, fallback: str = "document.pdf") -> str:
     return cleaned[:180] if cleaned else fallback
 
 
+def is_valid_image_magic_bytes(header: bytes, content_type: str) -> bool:
+    """Validate leading file bytes match PNG, JPEG, or WebP signatures."""
+    if content_type == "image/png":
+        return header.startswith(b"\x89PNG\r\n\x1a\n")
+    if content_type == "image/jpeg":
+        return header.startswith(b"\xff\xd8\xff")
+    if content_type == "image/webp":
+        return len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP"
+    return False
+
+
 @dataclass(frozen=True, slots=True)
 class StoredObjectMetadata:
     """Metadata returned by an S3 HeadObject call."""
@@ -114,6 +125,22 @@ class StorageService:
                 "ResponseContentDisposition": f'attachment; filename="{safe_name}"',
             },
             ExpiresIn=ttl,
+        )
+
+    def get_public_object_url(self, storage_key: str) -> str | None:
+        """Resolve a public URL for a verified object in the PUBLIC bucket."""
+        clean_key = storage_key.lstrip("/")
+        if self._settings.B2_PUBLIC_BASE_URL:
+            base = self._settings.B2_PUBLIC_BASE_URL.rstrip("/")
+            return f"{base}/{clean_key}"
+        if not self._settings.is_b2_configured:
+            return None
+        client = self._get_client()
+        bucket = self.resolve_bucket("PUBLIC")
+        return client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": bucket, "Key": clean_key},
+            ExpiresIn=3600,
         )
 
     async def head_object(
@@ -218,6 +245,7 @@ def _cached_storage_service(
     application_key: str | None,
     private_bucket: str,
     public_bucket: str,
+    public_base_url: str | None,
     put_ttl: int,
     get_ttl: int,
 ) -> StorageService:
@@ -228,6 +256,7 @@ def _cached_storage_service(
         B2_APPLICATION_KEY=application_key,
         B2_PRIVATE_BUCKET=private_bucket,
         B2_PUBLIC_BUCKET=public_bucket,
+        B2_PUBLIC_BASE_URL=public_base_url,
         B2_PRESIGNED_PUT_EXPIRE_SECONDS=put_ttl,
         B2_PRESIGNED_GET_EXPIRE_SECONDS=get_ttl,
     )
@@ -244,6 +273,7 @@ def get_storage_service(request: Request) -> StorageService:
         settings.B2_APPLICATION_KEY,
         settings.B2_PRIVATE_BUCKET,
         settings.B2_PUBLIC_BUCKET,
+        settings.B2_PUBLIC_BASE_URL,
         settings.B2_PRESIGNED_PUT_EXPIRE_SECONDS,
         settings.B2_PRESIGNED_GET_EXPIRE_SECONDS,
     )

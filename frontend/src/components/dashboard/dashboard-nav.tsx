@@ -8,6 +8,10 @@ const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview" },
   { href: "/dashboard/profile", label: "Profile" },
   { href: "/dashboard/cvs", label: "CVs & Resumes" },
+  { href: "/dashboard/saved-jobs", label: "Saved Jobs" },
+  { href: "/dashboard/applications", label: "Applications" },
+  { href: "/dashboard/courses", label: "My Courses" },
+  { href: "/dashboard/orders", label: "Orders" },
   { href: "/dashboard/privacy", label: "Privacy & Data" },
 ] as const;
 
@@ -15,7 +19,10 @@ export function DashboardNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="flex flex-wrap items-center gap-2 border-b pb-3">
+    <nav
+      aria-label="Candidate dashboard"
+      className="flex flex-wrap items-center gap-1.5 border-b pb-3"
+    >
       {NAV_ITEMS.map((item) => {
         const active = pathname === item.href;
         return (
