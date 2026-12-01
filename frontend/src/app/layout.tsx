@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { AuthProvider } from "@/components/providers/auth-provider";
 import { QueryProvider } from "@/components/providers/query-provider";
+import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -17,11 +19,11 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "TechSphere Portal — Jobs & Courses",
-    template: "%s | TechSphere Portal",
+    default: "TechSphere — Verified Jobs & Technical Courses",
+    template: "%s | TechSphere",
   },
   description:
-    "Curated career opportunities and practical technical courses managed by TechSphere.",
+    "Discover curated job opportunities, manage your private CVs, and upskill with practical technical courses on TechSphere.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -30,17 +32,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
+      <body className="flex min-h-full flex-col bg-background font-sans text-foreground">
         <QueryProvider>
           <AuthProvider>
             <SiteHeader />
             <main className="flex-1">{children}</main>
-            <footer className="border-t py-6 text-xs text-muted-foreground">
-              <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 sm:px-6">
-                <span>TechSphere Job &amp; Course Portal</span>
-                <span>Milestone 1 · Identity, RBAC &amp; Audit</span>
-              </div>
-            </footer>
+            <SiteFooter />
+            <Toaster richColors position="top-right" />
           </AuthProvider>
         </QueryProvider>
       </body>

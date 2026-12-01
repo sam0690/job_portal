@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { AdminNav } from "@/components/admin/admin-nav";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -123,6 +124,8 @@ function StaffManagementContent() {
           <Link href="/admin">Back to Admin</Link>
         </Button>
       </div>
+
+      <AdminNav />
 
       <Card>
         <CardHeader>

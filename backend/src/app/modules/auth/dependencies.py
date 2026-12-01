@@ -68,6 +68,20 @@ async def require_user(
     return current
 
 
+async def get_optional_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> AuthenticatedUser | None:
+    """Resolve authenticated user when a valid Bearer token is present, else None."""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        return None
+    try:
+        return await get_current_user(credentials, db, settings)
+    except UnauthorizedError:
+        return None
+
+
 async def require_verified_user(
     current: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> AuthenticatedUser:

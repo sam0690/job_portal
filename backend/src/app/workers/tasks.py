@@ -9,6 +9,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import create_db_engine_and_sessionmaker
 from app.core.storage import BucketType, StorageService
 from app.modules.documents.models import CandidateCV, FileRecord
+from app.modules.jobs.service import sync_scheduled_and_expired_jobs
 from app.modules.notifications.service import send_smtp_email
 
 logger = structlog.get_logger(__name__)
@@ -115,3 +116,28 @@ async def cleanup_orphaned_files(ctx: dict[str, Any]) -> int:
 
     logger.info("cleanup_orphaned_files_complete", cleaned=cleaned)
     return cleaned
+
+
+async def sync_job_lifecycles(ctx: dict[str, Any]) -> dict[str, int]:
+    """Publish due SCHEDULED jobs and expire due PUBLISHED jobs."""
+    settings: Settings = ctx.get("settings") or get_settings()
+    session_maker: async_sessionmaker[AsyncSession] | None = ctx.get("session_maker")
+    owns_engine = False
+    engine = None
+    if session_maker is None:
+        engine, session_maker = create_db_engine_and_sessionmaker(settings)
+        owns_engine = True
+
+    try:
+        async with session_maker() as db:
+            published_count, expired_count = await sync_scheduled_and_expired_jobs(db)
+    finally:
+        if owns_engine and engine is not None:
+            await engine.dispose()
+
+    logger.info(
+        "sync_job_lifecycles_complete",
+        published=published_count,
+        expired=expired_count,
+    )
+    return {"published": published_count, "expired": expired_count}
