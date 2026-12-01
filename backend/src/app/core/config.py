@@ -1,8 +1,10 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_DEFAULT_JWT_SECRET = "dev-only-insecure-jwt-secret-change-before-production-0001"
 
 
 class Settings(BaseSettings):
@@ -32,10 +34,36 @@ class Settings(BaseSettings):
     TEST_REDIS_URL: str = "redis://localhost:6379/15"
 
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
+    FRONTEND_URL: str = "http://localhost:3000"
+
+    JWT_SECRET_KEY: str = _DEV_DEFAULT_JWT_SECRET
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    USER_REFRESH_TOKEN_EXPIRE_DAYS: int = 14
+    ADMIN_REFRESH_TOKEN_EXPIRE_HOURS: int = 24
+    EMAIL_VERIFY_TOKEN_EXPIRE_HOURS: int = 24
+    PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = 60
+
+    REFRESH_COOKIE_NAME: str = "refresh_token"
+    COOKIE_SECURE: bool | None = None
 
     SMTP_HOST: str = "localhost"
     SMTP_PORT: int = 1025
+    SMTP_USERNAME: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_USE_TLS: bool = False
     EMAIL_FROM: str = "noreply@portal.local"
+
+    SEED_SUPER_ADMIN_EMAIL: str = "admin@portal.local"
+    SEED_SUPER_ADMIN_PASSWORD: str = "SuperAdmin123!"
+    SEED_SUPER_ADMIN_NAME: str = "Platform Super Admin"
+
+    @property
+    def is_cookie_secure(self) -> bool:
+        """Return whether auth cookies must carry the Secure attribute."""
+        if self.COOKIE_SECURE is not None:
+            return self.COOKIE_SECURE
+        return self.ENVIRONMENT in {"staging", "production"}
 
     @field_validator("DATABASE_URL", "TEST_DATABASE_URL")
     @classmethod
@@ -43,6 +71,16 @@ class Settings(BaseSettings):
         if not value.startswith("postgresql+asyncpg://"):
             raise ValueError("Database URL must use the 'postgresql+asyncpg://' driver")
         return value
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        if self.ENVIRONMENT in {"staging", "production"} and (
+            self.JWT_SECRET_KEY == _DEV_DEFAULT_JWT_SECRET or len(self.JWT_SECRET_KEY) < 32
+        ):
+            raise ValueError(
+                "JWT_SECRET_KEY must be explicitly configured (>= 32 chars) in staging/production"
+            )
+        return self
 
 
 @lru_cache
