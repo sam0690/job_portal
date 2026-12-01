@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: help up down logs ps build migrate revision backend-sync backend-lint backend-test frontend-install frontend-lint frontend-build test lint
+.PHONY: help up down logs ps build migrate revision seed backend-sync backend-lint backend-test frontend-install frontend-lint frontend-build test lint
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -25,6 +25,9 @@ migrate: ## Run Alembic migrations inside backend
 
 revision: ## Create a new Alembic migration (usage: make revision msg="...")
 	cd backend && uv run alembic revision --autogenerate -m "$(msg)"
+
+seed: ## Run idempotent database seed script
+	cd backend && uv run python -m app.seed
 
 backend-sync: ## Install/sync backend dependencies with uv
 	cd backend && uv sync

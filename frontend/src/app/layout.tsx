@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import Link from "next/link";
+import { SiteHeader } from "@/components/layout/site-header";
+import { AuthProvider } from "@/components/providers/auth-provider";
 import { QueryProvider } from "@/components/providers/query-provider";
 import "./globals.css";
 
@@ -31,27 +32,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
         <QueryProvider>
-          <header className="border-b bg-background">
-            <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
-              <Link href="/" className="text-sm font-semibold tracking-tight">
-                TechSphere Portal
-              </Link>
-              <nav className="flex items-center gap-6 text-sm text-muted-foreground">
-                <span className="cursor-default">Jobs</span>
-                <span className="cursor-default">Courses</span>
-                <span className="cursor-default">Dashboard</span>
-              </nav>
-            </div>
-          </header>
-
-          <main className="flex-1">{children}</main>
-
-          <footer className="border-t py-6 text-xs text-muted-foreground">
-            <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 sm:px-6">
-              <span>TechSphere Job &amp; Course Portal</span>
-              <span>Milestone 0 Foundation</span>
-            </div>
-          </footer>
+          <AuthProvider>
+            <SiteHeader />
+            <main className="flex-1">{children}</main>
+            <footer className="border-t py-6 text-xs text-muted-foreground">
+              <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 sm:px-6">
+                <span>TechSphere Job &amp; Course Portal</span>
+                <span>Milestone 1 · Identity, RBAC &amp; Audit</span>
+              </div>
+            </footer>
+          </AuthProvider>
         </QueryProvider>
       </body>
     </html>

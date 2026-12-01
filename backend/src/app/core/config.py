@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = False
     EMAIL_FROM: str = "noreply@portal.local"
 
-    SEED_SUPER_ADMIN_EMAIL: str = "admin@portal.local"
+    SEED_SUPER_ADMIN_EMAIL: str = "admin@techsphere.dev"
     SEED_SUPER_ADMIN_PASSWORD: str = "SuperAdmin123!"
     SEED_SUPER_ADMIN_NAME: str = "Platform Super Admin"
 
