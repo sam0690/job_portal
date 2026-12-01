@@ -1,28 +1,66 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReceiptIcon } from "lucide-react";
+import { toast } from "sonner";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { DashboardNav } from "@/components/dashboard/dashboard-nav";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { Input } from "@/components/ui/input";
 import { CardListSkeleton } from "@/components/ui/loading-skeleton";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { fetchMyOrders } from "@/lib/courses-client";
+import { ApiError } from "@/lib/api-client";
+import { fetchMyOrders, submitManualProof } from "@/lib/courses-client";
 import { isServiceUnavailableError } from "@/lib/jobs-client";
 
 function OrdersContent() {
   const { isAuthenticated } = useAuth();
+  const queryClient = useQueryClient();
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [manualRef, setManualRef] = useState("");
+  const [manualNote, setManualNote] = useState("");
 
   const ordersQuery = useQuery({
     queryKey: ["my-orders"],
     queryFn: () => fetchMyOrders(),
     enabled: isAuthenticated,
     retry: false,
+  });
+
+  const proofMutation = useMutation({
+    mutationFn: ({
+      orderId,
+      reference,
+      note,
+    }: {
+      orderId: string;
+      reference: string;
+      note: string;
+    }) =>
+      submitManualProof(orderId, {
+        manual_reference: reference,
+        manual_note: note || undefined,
+      }),
+    onSuccess: () => {
+      toast.success("Bank transfer reference submitted.");
+      setEditingOrderId(null);
+      setManualRef("");
+      setManualNote("");
+      queryClient.invalidateQueries({ queryKey: ["my-orders"] });
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Failed to submit bank transfer reference."
+      );
+    },
   });
 
   return (
@@ -69,25 +107,113 @@ function OrdersContent() {
           {ordersQuery.data?.map((order) => (
             <div
               key={order.id}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-card p-4 text-sm"
+              className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm"
             >
-              <div>
-                <p className="font-medium">{order.course_title}</p>
-                <p className="text-xs text-muted-foreground">
-                  {order.provider} · NPR {order.amount_npr.toLocaleString()} ·{" "}
-                  {new Date(order.created_at).toLocaleDateString()}
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {order.order_number}
+                    </span>
+                    <Link
+                      href={`/courses/${order.course_slug}`}
+                      className="font-medium hover:underline"
+                    >
+                      {order.course_title}
+                    </Link>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {order.provider} · NPR{" "}
+                    {Number(order.amount_npr).toLocaleString()} ·{" "}
+                    {new Date(order.created_at).toLocaleDateString()}
+                    {order.manual_reference
+                      ? ` · Ref: ${order.manual_reference}`
+                      : ""}
+                  </p>
+                  {order.refund_reason ? (
+                    <p className="text-xs text-destructive">
+                      Refund reason: {order.refund_reason}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <StatusBadge
+                    label={order.status}
+                    tone={
+                      order.status === "PAID"
+                        ? "success"
+                        : order.status === "PENDING"
+                          ? "warning"
+                          : "danger"
+                    }
+                  />
+                  {order.status === "PAID" ? (
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={`/dashboard/courses/${order.course_slug}/learn`}>
+                        Go to Course
+                      </Link>
+                    </Button>
+                  ) : null}
+                  {order.status === "PENDING" &&
+                  order.provider === "MANUAL_BANK" ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setEditingOrderId(
+                          editingOrderId === order.id ? null : order.id
+                        );
+                        setManualRef(order.manual_reference ?? "");
+                        setManualNote(order.manual_note ?? "");
+                      }}
+                    >
+                      {order.manual_reference
+                        ? "Update Reference"
+                        : "Submit Reference"}
+                    </Button>
+                  ) : null}
+                </div>
               </div>
-              <StatusBadge
-                label={order.status}
-                tone={
-                  order.status === "PAID"
-                    ? "success"
-                    : order.status === "PENDING"
-                      ? "warning"
-                      : "danger"
-                }
-              />
+
+              {editingOrderId === order.id ? (
+                <form
+                  className="flex flex-wrap items-end gap-2 border-t pt-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!manualRef.trim()) {
+                      toast.error("Please enter a bank transfer reference.");
+                      return;
+                    }
+                    proofMutation.mutate({
+                      orderId: order.id,
+                      reference: manualRef.trim(),
+                      note: manualNote.trim(),
+                    });
+                  }}
+                >
+                  <Input
+                    placeholder="Bank Voucher / Reference ID"
+                    value={manualRef}
+                    onChange={(e) => setManualRef(e.target.value)}
+                    className="max-w-xs"
+                  />
+                  <Input
+                    placeholder="Optional note"
+                    value={manualNote}
+                    onChange={(e) => setManualNote(e.target.value)}
+                    className="max-w-xs"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={proofMutation.isPending}
+                  >
+                    {proofMutation.isPending ? "Saving..." : "Save"}
+                  </Button>
+                </form>
+              ) : null}
             </div>
           ))}
         </div>

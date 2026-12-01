@@ -11,10 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.database import create_db_engine_and_sessionmaker, uuid7
 from app.core.security import hash_password
+from app.modules.applications.models import ApplicationStatusHistory, JobApplication
 from app.modules.audit.service import record_audit_event
-from app.modules.candidates.models import Skill
+from app.modules.candidates.models import CandidateProfile, Skill
+from app.modules.commerce.models import Order, PaymentTransaction
 from app.modules.companies.models import Company
 from app.modules.courses.models import Course, CourseLesson, CourseModule
+from app.modules.documents.models import CandidateCV, FileRecord
+from app.modules.enrollments.models import Enrollment
 from app.modules.jobs.models import Job, JobCategory, JobSkill
 from app.modules.users.models import User
 from app.modules.users.permissions import UserRole
@@ -700,6 +704,362 @@ async def seed_sample_courses(
     return added
 
 
+SAMPLE_APPLICANTS: tuple[dict[str, str], ...] = (
+    {
+        "email": "sita.karki@example.com",
+        "full_name": "Sita Karki",
+        "headline": "Senior Backend Engineer (Python / FastAPI)",
+        "location": "Kathmandu, Nepal",
+        "status": "SHORTLISTED",
+        "cover_letter": (
+            "I have 5 years of production Python & FastAPI experience building "
+            "high-throughput APIs backed by PostgreSQL and Redis."
+        ),
+        "note": "Strong PostgreSQL indexing & async Python background.",
+    },
+    {
+        "email": "rohan.gurung@example.com",
+        "full_name": "Rohan Gurung",
+        "headline": "Full-Stack TypeScript & Next.js Developer",
+        "location": "Lalitpur, Nepal",
+        "status": "INTERVIEW",
+        "cover_letter": (
+            "Passionate about accessible React/Next.js applications and clean API design."
+        ),
+        "note": "Technical interview scheduled for Thursday.",
+    },
+    {
+        "email": "anisha.thapa@example.com",
+        "full_name": "Anisha Thapa",
+        "headline": "Cloud & DevOps Engineer",
+        "location": "Pokhara, Nepal",
+        "status": "UNDER_REVIEW",
+        "cover_letter": (
+            "Experienced with Docker, Linux hardening, CI/CD pipelines, and managed PostgreSQL."
+        ),
+        "note": "Reviewing infrastructure case study.",
+    },
+    {
+        "email": "bibek.adhikari@example.com",
+        "full_name": "Bibek Adhikari",
+        "headline": "Junior Software Engineer",
+        "location": "Bhaktapur, Nepal",
+        "status": "SUBMITTED",
+        "cover_letter": (
+            "Recent CS graduate eager to contribute to backend and frontend features."
+        ),
+        "note": "",
+    },
+    {
+        "email": "prativa.sharma@example.com",
+        "full_name": "Prativa Sharma",
+        "headline": "Product-Minded Frontend Engineer",
+        "location": "Kathmandu, Nepal",
+        "status": "OFFERED",
+        "cover_letter": (
+            "Led design system migrations and SSR performance optimizations in Next.js."
+        ),
+        "note": "Offer letter sent.",
+    },
+)
+
+
+async def seed_sample_applicants(
+    db: AsyncSession,
+    *,
+    actor_id: UUID,
+) -> tuple[int, int]:
+    """Idempotently seed sample candidates, verified CVs, and job applications."""
+    jobs = (
+        await db.execute(
+            select(Job)
+            .where(Job.status == "PUBLISHED", Job.deleted_at.is_(None))
+            .order_by(Job.created_at.asc())
+        )
+    ).scalars().all()
+    if not jobs:
+        return 0, 0
+
+    now = datetime.now(UTC)
+    candidates_added = 0
+    applications_added = 0
+
+    for idx, spec in enumerate(SAMPLE_APPLICANTS):
+        user = (
+            await db.execute(select(User).where(User.email == spec["email"]))
+        ).scalar_one_or_none()
+
+        if user is None:
+            user = User(
+                id=uuid7(),
+                email=spec["email"],
+                password_hash=hash_password("Candidate123!"),
+                full_name=spec["full_name"],
+                role=UserRole.USER.value,
+                is_active=True,
+                email_verified_at=now,
+            )
+            db.add(user)
+            await db.flush()
+            candidates_added += 1
+
+        profile = (
+            await db.execute(
+                select(CandidateProfile).where(CandidateProfile.user_id == user.id)
+            )
+        ).scalar_one_or_none()
+        if profile is None:
+            db.add(
+                CandidateProfile(
+                    user_id=user.id,
+                    headline=spec["headline"],
+                    location=spec["location"],
+                    years_of_experience=2 + idx,
+                    profile_completeness=85,
+                )
+            )
+
+        cv = (
+            await db.execute(
+                select(CandidateCV).where(
+                    CandidateCV.candidate_id == user.id,
+                    CandidateCV.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if cv is None:
+            file_id = uuid7()
+            file_rec = FileRecord(
+                id=file_id,
+                uploaded_by=user.id,
+                bucket_type="PRIVATE",
+                storage_key=f"cvs/{user.id}/{file_id}.pdf",
+                original_filename=f"{spec['full_name'].lower().replace(' ', '_')}_cv.pdf",
+                content_type="application/pdf",
+                size_bytes=102400,
+                upload_status="VERIFIED",
+                verified_at=now,
+            )
+            db.add(file_rec)
+            await db.flush()
+
+            cv = CandidateCV(
+                id=uuid7(),
+                candidate_id=user.id,
+                file_id=file_rec.id,
+                title=f"{spec['full_name']} Resume",
+                version_number=1,
+                is_default=True,
+            )
+            db.add(cv)
+            await db.flush()
+
+        target_job = jobs[idx % len(jobs)]
+        existing_app = (
+            await db.execute(
+                select(JobApplication).where(
+                    JobApplication.job_id == target_job.id,
+                    JobApplication.candidate_id == user.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_app is None:
+            app_row = JobApplication(
+                id=uuid7(),
+                job_id=target_job.id,
+                candidate_id=user.id,
+                cv_id=cv.id,
+                cover_letter=spec["cover_letter"],
+                status=spec["status"],
+                internal_notes=spec["note"] or None,
+            )
+            db.add(app_row)
+            await db.flush()
+
+            db.add(
+                ApplicationStatusHistory(
+                    id=uuid7(),
+                    application_id=app_row.id,
+                    from_status=None,
+                    to_status="SUBMITTED",
+                    changed_by=user.id,
+                    note="Application submitted",
+                )
+            )
+            if spec["status"] != "SUBMITTED":
+                db.add(
+                    ApplicationStatusHistory(
+                        id=uuid7(),
+                        application_id=app_row.id,
+                        from_status="SUBMITTED",
+                        to_status=spec["status"],
+                        changed_by=actor_id,
+                        note=spec["note"] or None,
+                    )
+                )
+            target_job.applications_count = (target_job.applications_count or 0) + 1
+            applications_added += 1
+
+    if candidates_added > 0 or applications_added > 0:
+        await db.commit()
+    return candidates_added, applications_added
+
+
+SAMPLE_ORDERS: tuple[dict[str, str], ...] = (
+    {
+        "order_number": "ORD-SEED-0001",
+        "email": "sita.karki@example.com",
+        "provider": "ESEWA",
+        "status": "PAID",
+        "provider_ref": "ESEWA-SEED-9001",
+        "manual_reference": "",
+        "manual_note": "",
+        "refund_reason": "",
+    },
+    {
+        "order_number": "ORD-SEED-0002",
+        "email": "rohan.gurung@example.com",
+        "provider": "KHALTI",
+        "status": "PAID",
+        "provider_ref": "KHALTI-SEED-9002",
+        "manual_reference": "",
+        "manual_note": "",
+        "refund_reason": "",
+    },
+    {
+        "order_number": "ORD-SEED-0003",
+        "email": "anisha.thapa@example.com",
+        "provider": "MANUAL_BANK",
+        "status": "PENDING",
+        "provider_ref": "ORD-SEED-0003",
+        "manual_reference": "NABIL-20261201-8841",
+        "manual_note": "Transferred via mobile banking — awaiting admin verification.",
+        "refund_reason": "",
+    },
+    {
+        "order_number": "ORD-SEED-0004",
+        "email": "prativa.sharma@example.com",
+        "provider": "ESEWA",
+        "status": "REFUNDED",
+        "provider_ref": "ESEWA-SEED-9004",
+        "manual_reference": "",
+        "manual_note": "",
+        "refund_reason": "Purchased wrong cohort by mistake.",
+    },
+)
+
+
+async def seed_sample_orders(
+    db: AsyncSession,
+    *,
+    actor_id: UUID,
+) -> int:
+    """Idempotently seed sample paid, pending manual, and refunded course orders."""
+    paid_course = (
+        await db.execute(
+            select(Course)
+            .where(
+                Course.is_free.is_(False),
+                Course.is_published.is_(True),
+                Course.deleted_at.is_(None),
+            )
+            .order_by(Course.created_at.asc())
+        )
+    ).scalars().first()
+    if paid_course is None:
+        return 0
+
+    existing_numbers = set((await db.execute(select(Order.order_number))).scalars().all())
+    now = datetime.now(UTC)
+    orders_added = 0
+
+    for spec in SAMPLE_ORDERS:
+        if spec["order_number"] in existing_numbers:
+            continue
+        user = (
+            await db.execute(select(User).where(User.email == spec["email"]))
+        ).scalar_one_or_none()
+        if user is None:
+            continue
+
+        order_id = uuid7()
+        status = spec["status"]
+        order = Order(
+            id=order_id,
+            order_number=spec["order_number"],
+            user_id=user.id,
+            course_id=paid_course.id,
+            amount_npr=paid_course.price_npr,
+            currency=paid_course.currency,
+            provider=spec["provider"],
+            status=status,
+            manual_reference=spec["manual_reference"] or None,
+            manual_note=spec["manual_note"] or None,
+            paid_at=now if status in ("PAID", "REFUNDED") else None,
+            refunded_at=now if status == "REFUNDED" else None,
+            refunded_by=actor_id if status == "REFUNDED" else None,
+            refund_reason=spec["refund_reason"] or None,
+        )
+        db.add(order)
+        await db.flush()
+
+        tx_status = (
+            "SUCCEEDED"
+            if status == "PAID"
+            else "REFUNDED"
+            if status == "REFUNDED"
+            else "PENDING"
+        )
+        event_type = (
+            "REFUND"
+            if status == "REFUNDED"
+            else "VERIFY"
+            if status == "PAID"
+            else "INITIATE"
+        )
+        db.add(
+            PaymentTransaction(
+                id=uuid7(),
+                order_id=order.id,
+                provider=spec["provider"],
+                idempotency_key=f"seed:{spec['order_number']}",
+                provider_ref=spec["provider_ref"],
+                event_type=event_type,
+                status=tx_status,
+                amount_npr=paid_course.price_npr,
+                raw_response={"seeded": True},
+            )
+        )
+
+        if status in ("PAID", "REFUNDED"):
+            existing_enrollment = (
+                await db.execute(
+                    select(Enrollment).where(
+                        Enrollment.user_id == user.id,
+                        Enrollment.course_id == paid_course.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing_enrollment is None:
+                db.add(
+                    Enrollment(
+                        id=uuid7(),
+                        user_id=user.id,
+                        course_id=paid_course.id,
+                        order_id=order.id,
+                        status="ACTIVE" if status == "PAID" else "REVOKED",
+                        progress_percent=25 if status == "PAID" else 0,
+                        enrolled_at=now,
+                        revoked_at=now if status == "REFUNDED" else None,
+                    )
+                )
+        orders_added += 1
+
+    if orders_added > 0:
+        await db.commit()
+    return orders_added
+
+
 async def run_seed() -> None:
     """Run all idempotent database seeders."""
     settings = get_settings()
@@ -726,6 +1086,16 @@ async def run_seed() -> None:
             )
             courses_added = await seed_sample_courses(session, actor_id=user.id)
             logger.info("seed_sample_courses_complete", courses_added=courses_added)
+            candidates_added, applications_added = await seed_sample_applicants(
+                session, actor_id=user.id
+            )
+            logger.info(
+                "seed_sample_applicants_complete",
+                candidates_added=candidates_added,
+                applications_added=applications_added,
+            )
+            orders_added = await seed_sample_orders(session, actor_id=user.id)
+            logger.info("seed_sample_orders_complete", orders_added=orders_added)
     finally:
         await engine.dispose()
 

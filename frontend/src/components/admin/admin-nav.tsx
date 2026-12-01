@@ -37,6 +37,11 @@ export function AdminNav() {
       visible: hasPermission("courses:write"),
     },
     {
+      href: "/admin/orders",
+      label: "Orders",
+      visible: hasPermission("orders:manage"),
+    },
+    {
       href: "/admin/staff",
       label: "Staff & RBAC",
       visible: isSuperAdmin,

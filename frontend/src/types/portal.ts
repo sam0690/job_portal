@@ -361,12 +361,61 @@ export interface LessonProgressResponse {
   completed_lesson_ids: string[];
 }
 
+export type PaymentProvider = "ESEWA" | "KHALTI" | "MANUAL_BANK";
+export type OrderStatus = "PENDING" | "PAID" | "FAILED" | "REFUNDED" | "CANCELLED";
+
+export interface PaymentTransactionItem {
+  id: string;
+  provider: PaymentProvider;
+  provider_ref: string | null;
+  event_type: string;
+  status: "PENDING" | "SUCCEEDED" | "FAILED" | "REFUNDED";
+  amount_npr: number;
+  created_at: string;
+}
+
 export interface OrderItem {
   id: string;
+  order_number: string;
+  user_id: string;
   course_id: string;
+  course_slug: string;
   course_title: string;
   amount_npr: number;
-  provider: string;
-  status: "PENDING" | "PAID" | "FAILED" | "REFUNDED";
+  currency: string;
+  provider: PaymentProvider;
+  status: OrderStatus;
+  manual_reference: string | null;
+  manual_note: string | null;
+  paid_at: string | null;
+  refunded_at: string | null;
+  refund_reason: string | null;
   created_at: string;
+  updated_at: string;
+  user_name?: string | null;
+  user_email?: string | null;
+  transactions?: PaymentTransactionItem[];
+}
+
+export interface ManualBankInstructions {
+  bank_name: string;
+  account_name: string;
+  account_number: string;
+  branch: string;
+  reference_code: string;
+  amount_npr: number;
+}
+
+export interface OrderInitiationResponse {
+  order: OrderItem;
+  redirect_url: string | null;
+  form_action_url: string | null;
+  form_fields: Record<string, string> | null;
+  manual_instructions: ManualBankInstructions | null;
+}
+
+export interface PaymentVerifyResponse {
+  order: OrderItem;
+  enrollment_id: string | null;
+  already_processed: boolean;
 }

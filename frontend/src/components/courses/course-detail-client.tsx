@@ -283,12 +283,21 @@ export function CourseDetailClient({ course }: CourseDetailClientProps) {
                 )
               ) : (
                 <div className="flex flex-col gap-2">
-                  <Button type="button" className="w-full" disabled>
-                    Paid Checkout Coming Soon
+                  <Button asChild className="w-full">
+                    <Link
+                      href={
+                        isAuthenticated
+                          ? `/courses/${course.slug}/checkout`
+                          : `/login?next=/courses/${course.slug}/checkout`
+                      }
+                    >
+                      {isAuthenticated
+                        ? `Buy Course — NPR ${Number(course.price_npr).toLocaleString()}`
+                        : "Sign in to Purchase"}
+                    </Link>
                   </Button>
                   <p className="text-xs text-muted-foreground">
-                    Online payments (eSewa &amp; Khalti) are launching in the next
-                    release.
+                    Pay securely with eSewa, Khalti, or Bank Transfer.
                   </p>
                 </div>
               )}

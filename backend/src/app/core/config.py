@@ -74,6 +74,19 @@ class Settings(BaseSettings):
     PRIVACY_POLICY_VERSION: str = "2026-01"
     RECRUITMENT_CONSENT_VERSION: str = "2026-01"
 
+    ESEWA_PRODUCT_CODE: str = "EPAYTEST"
+    ESEWA_SECRET_KEY: str = "8gBm/:&EnhH.1/q"
+    ESEWA_FORM_URL: str = "https://rc-epay.esewa.com.np/api/epay/main/v2/form"
+    ESEWA_STATUS_URL: str = "https://rc-epay.esewa.com.np/api/epay/transaction/status/"
+
+    KHALTI_SECRET_KEY: str = ""
+    KHALTI_BASE_URL: str = "https://a.khalti.com/api/v2"
+
+    MANUAL_BANK_NAME: str = "TechSphere Partner Bank"
+    MANUAL_BANK_ACCOUNT_NAME: str = "TechSphere Nepal Pvt. Ltd."
+    MANUAL_BANK_ACCOUNT_NUMBER: str = "0123456789012345"
+    MANUAL_BANK_BRANCH: str = "Kathmandu Main"
+
     @property
     def is_b2_configured(self) -> bool:
         """Return whether Backblaze B2 S3 credentials and endpoint are configured."""
