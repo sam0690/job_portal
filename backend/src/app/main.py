@@ -1,0 +1,100 @@
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+import structlog
+from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import Settings, get_settings
+from app.core.database import create_db_engine_and_sessionmaker, uuid7
+from app.core.exceptions import register_exception_handlers
+from app.core.health import router as health_router
+from app.core.logging import configure_logging
+from app.core.redis import create_arq_pool, create_redis_client
+
+logger = structlog.get_logger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Manage startup and shutdown of database, Redis, and ARQ pools."""
+    settings: Settings = app.state.settings
+    engine, session_maker = create_db_engine_and_sessionmaker(settings)
+    redis_client = create_redis_client(settings.REDIS_URL)
+    arq_pool = await create_arq_pool(settings.REDIS_URL)
+
+    app.state.engine = engine
+    app.state.session_maker = session_maker
+    app.state.redis = redis_client
+    app.state.arq_pool = arq_pool
+
+    logger.info("application_startup", environment=settings.ENVIRONMENT)
+    try:
+        yield
+    finally:
+        await arq_pool.aclose()
+        await redis_client.aclose()
+        await engine.dispose()
+        logger.info("application_shutdown")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """FastAPI application factory."""
+    resolved_settings = settings or get_settings()
+    configure_logging(resolved_settings.ENVIRONMENT, resolved_settings.LOG_LEVEL)
+
+    app = FastAPI(
+        title=resolved_settings.PROJECT_NAME,
+        version=resolved_settings.VERSION,
+        lifespan=lifespan,
+        docs_url="/docs" if resolved_settings.ENVIRONMENT != "production" else None,
+        redoc_url="/redoc" if resolved_settings.ENVIRONMENT != "production" else None,
+        openapi_url="/openapi.json" if resolved_settings.ENVIRONMENT != "production" else None,
+    )
+    app.state.settings = resolved_settings
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=resolved_settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def request_context_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        request_id = request.headers.get("X-Request-ID") or str(uuid7())
+        request.state.request_id = request_id
+        structlog.contextvars.clear_contextvars()
+        structlog.contextvars.bind_contextvars(
+            request_id=request_id,
+            method=request.method,
+            path=request.url.path,
+        )
+        start = time.perf_counter()
+        try:
+            response = await call_next(request)
+        finally:
+            duration_ms = round((time.perf_counter() - start) * 1000, 2)
+            if request.url.path != "/health/live":
+                logger.info("http_request", duration_ms=duration_ms)
+            structlog.contextvars.clear_contextvars()
+
+        response.headers["X-Request-ID"] = request_id
+        return response
+
+    register_exception_handlers(app)
+
+    app.include_router(health_router)
+
+    api_v1_router = APIRouter(prefix=resolved_settings.API_V1_PREFIX)
+    app.include_router(api_v1_router)
+
+    return app
+
+
+app = create_app()

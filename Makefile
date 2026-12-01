@@ -1,0 +1,49 @@
+SHELL := /bin/bash
+
+.PHONY: help up down logs ps build migrate revision backend-sync backend-lint backend-test frontend-install frontend-lint frontend-build test lint
+
+help: ## Show available targets
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+
+up: ## Start full local stack via Docker Compose
+	docker compose up -d --build
+
+down: ## Stop local stack
+	docker compose down
+
+logs: ## Follow Docker Compose logs
+	docker compose logs -f
+
+ps: ## List Docker Compose services
+	docker compose ps
+
+build: ## Build Docker Compose images
+	docker compose build
+
+migrate: ## Run Alembic migrations inside backend
+	cd backend && uv run alembic upgrade head
+
+revision: ## Create a new Alembic migration (usage: make revision msg="...")
+	cd backend && uv run alembic revision --autogenerate -m "$(msg)"
+
+backend-sync: ## Install/sync backend dependencies with uv
+	cd backend && uv sync
+
+backend-lint: ## Run ruff and mypy on backend
+	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy src
+
+backend-test: ## Run backend pytest suite
+	cd backend && uv run pytest -v
+
+frontend-install: ## Install frontend dependencies with npm
+	cd frontend && npm ci
+
+frontend-lint: ## Run eslint and TypeScript check on frontend
+	cd frontend && npm run lint && npx tsc --noEmit
+
+frontend-build: ## Build Next.js frontend
+	cd frontend && npm run build
+
+lint: backend-lint frontend-lint ## Run all linters and type checks
+
+test: backend-test ## Run all automated tests
