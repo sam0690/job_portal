@@ -31,3 +31,8 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Local DB backups & Playwright artifacts
+backups/
+frontend/playwright-report/
+frontend/test-results/

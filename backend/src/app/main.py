@@ -11,7 +11,10 @@ from app.core.database import create_db_engine_and_sessionmaker, uuid7
 from app.core.exceptions import register_exception_handlers
 from app.core.health import router as health_router
 from app.core.logging import configure_logging
+from app.core.observability import init_sentry
 from app.core.redis import create_arq_pool, create_redis_client
+from app.core.security_headers import apply_security_headers
+from app.modules.analytics.router import router as analytics_router
 from app.modules.applications.router import router as applications_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
@@ -54,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """FastAPI application factory."""
     resolved_settings = settings or get_settings()
     configure_logging(resolved_settings.ENVIRONMENT, resolved_settings.LOG_LEVEL)
+    init_sentry(resolved_settings)
 
     app = FastAPI(
         title=resolved_settings.PROJECT_NAME,
@@ -96,6 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             structlog.contextvars.clear_contextvars()
 
         response.headers["X-Request-ID"] = request_id
+        apply_security_headers(request, response, resolved_settings)
         return response
 
     register_exception_handlers(app)
@@ -114,6 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1_router.include_router(courses_router)
     api_v1_router.include_router(enrollments_router)
     api_v1_router.include_router(commerce_router)
+    api_v1_router.include_router(analytics_router)
     app.include_router(api_v1_router)
 
     return app

@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     VERSION: str = "0.1.0"
     API_V1_PREFIX: str = "/api/v1"
     LOG_LEVEL: str = "INFO"
+    SENTRY_DSN: str | None = None
+    SENTRY_TRACES_SAMPLE_RATE: float = 0.1
+    ENABLE_HSTS: bool = False
 
     DATABASE_URL: str = "postgresql+asyncpg://portal:portal_dev_password@localhost:5432/job_portal"
     TEST_DATABASE_URL: str = (

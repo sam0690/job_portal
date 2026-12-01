@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: help up down logs ps build migrate revision seed backend-sync backend-lint backend-test frontend-install frontend-lint frontend-build test lint
+.PHONY: help up down logs ps build migrate revision seed backend-sync backend-lint backend-test frontend-install frontend-lint frontend-build openapi-sync e2e load-test backup-drill test lint
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -50,3 +50,15 @@ frontend-build: ## Build Next.js frontend
 lint: backend-lint frontend-lint ## Run all linters and type checks
 
 test: backend-test ## Run all automated tests
+
+openapi-sync: ## Sync OpenAPI schema to frontend TypeScript definitions
+	cd frontend && npm run openapi:sync
+
+e2e: ## Run Playwright E2E suite against running stack
+	cd frontend && npm run e2e
+
+load-test: ## Run k6 load test baseline via Docker
+	docker run --rm --network host -v "$(CURDIR)/infra/load:/scripts:ro,z" grafana/k6 run /scripts/k6-baseline.js
+
+backup-drill: ## Run PostgreSQL backup and restore verification drill
+	./infra/scripts/backup-db.sh && ./infra/scripts/restore-db.sh

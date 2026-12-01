@@ -81,6 +81,10 @@ jobs:
       - name: Run pytest suite
         run: uv run pytest -v
 
+      - name: Export OpenAPI schema for contract check
+        run: |
+          uv run python -c "import json; from app.main import app; print(json.dumps(app.openapi()))" > ../openapi.json
+
   frontend:
     name: Frontend (Lint, Typecheck, Build)
     runs-on: ubuntu-latest

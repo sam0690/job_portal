@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { AlertTriangleIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { reportClientError } from "@/lib/sentry";
 
 export default function GlobalError({
   error,
@@ -13,6 +14,7 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     console.error(error);
+    reportClientError(error);
   }, [error]);
 
   return (

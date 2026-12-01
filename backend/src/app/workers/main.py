@@ -7,6 +7,7 @@ from arq.connections import RedisSettings
 from app.core.config import get_settings
 from app.core.database import create_db_engine_and_sessionmaker
 from app.core.logging import configure_logging
+from app.core.observability import init_sentry
 from app.workers.tasks import (
     cleanup_orphaned_files,
     delete_b2_object,
@@ -22,6 +23,7 @@ async def on_startup(ctx: dict[str, Any]) -> None:
     """Initialize worker logging and shared resources."""
     settings = get_settings()
     configure_logging(settings.ENVIRONMENT, settings.LOG_LEVEL)
+    init_sentry(settings)
     engine, session_maker = create_db_engine_and_sessionmaker(settings)
     ctx["settings"] = settings
     ctx["engine"] = engine

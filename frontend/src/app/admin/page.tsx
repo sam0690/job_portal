@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import {
   BriefcaseIcon,
   ClipboardListIcon,
@@ -21,10 +22,18 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { fetchAdminAnalyticsSummary } from "@/lib/admin-client";
 
 function AdminHomeContent() {
   const { user, isSuperAdmin, hasPermission } = useAuth();
+  const analyticsQuery = useQuery({
+    queryKey: ["admin-analytics-summary"],
+    queryFn: fetchAdminAnalyticsSummary,
+    enabled: Boolean(user),
+  });
   if (!user) return null;
+
+  const summary = analyticsQuery.data;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6">
@@ -35,6 +44,59 @@ function AdminHomeContent() {
       />
 
       <AdminNav />
+
+      {summary ? (
+        <section
+          aria-label="Platform analytics summary"
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Published Jobs</CardDescription>
+              <CardTitle className="text-2xl">{summary.jobs.published}</CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-muted-foreground">
+              {summary.jobs.total} total · {summary.jobs.total_views} views
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Job Applications</CardDescription>
+              <CardTitle className="text-2xl">{summary.applications.total}</CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-muted-foreground">
+              +{summary.applications.last_7_days} in last 7d ·{" "}
+              {summary.applications.by_status.SHORTLISTED ?? 0} shortlisted
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Active Enrollments</CardDescription>
+              <CardTitle className="text-2xl">
+                {summary.courses.active_enrollments}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-muted-foreground">
+              {summary.courses.published_courses} published courses
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Paid Revenue (NPR)</CardDescription>
+              <CardTitle className="text-2xl">
+                NPR {Number(summary.commerce.total_revenue_npr).toLocaleString()}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-muted-foreground">
+              {summary.commerce.paid_orders} paid ·{" "}
+              {summary.commerce.pending_manual_orders} pending manual
+            </CardContent>
+          </Card>
+        </section>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {hasPermission("jobs:write") ? (

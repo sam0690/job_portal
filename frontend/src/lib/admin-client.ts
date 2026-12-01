@@ -489,3 +489,38 @@ export function refundAdminOrder(
     body: JSON.stringify({ reason }),
   });
 }
+
+export interface AdminAnalyticsSummary {
+  jobs: {
+    total: number;
+    published: number;
+    scheduled: number;
+    expired: number;
+    total_views: number;
+  };
+  applications: {
+    total: number;
+    last_7_days: number;
+    by_status: Record<string, number>;
+  };
+  candidates: {
+    total_profiles: number;
+    verified_cvs: number;
+    outreach_consented: number;
+  };
+  courses: {
+    published_courses: number;
+    total_enrollments: number;
+    active_enrollments: number;
+  };
+  commerce: {
+    paid_orders: number;
+    pending_manual_orders: number;
+    refunded_orders: number;
+    total_revenue_npr: string;
+  };
+}
+
+export function fetchAdminAnalyticsSummary(): Promise<AdminAnalyticsSummary> {
+  return authFetch<AdminAnalyticsSummary>("/api/v1/admin/analytics/summary");
+}
