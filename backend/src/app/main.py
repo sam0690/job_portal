@@ -16,6 +16,7 @@ from app.modules.applications.router import router as applications_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.candidates.router import router as candidates_router
+from app.modules.commerce.router import router as commerce_router
 from app.modules.companies.router import router as companies_router
 from app.modules.courses.router import router as courses_router
 from app.modules.documents.router import router as documents_router
@@ -112,6 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1_router.include_router(applications_router)
     api_v1_router.include_router(courses_router)
     api_v1_router.include_router(enrollments_router)
+    api_v1_router.include_router(commerce_router)
     app.include_router(api_v1_router)
 
     return app

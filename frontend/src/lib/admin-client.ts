@@ -444,10 +444,48 @@ export function deleteCourseResource(
   );
 }
 
-export function fetchAdminOrders(
-  page = 1
-): Promise<PaginatedResponse<OrderItem>> {
+export function fetchAdminOrders(params?: {
+  page?: number;
+  status?: string;
+  provider?: string;
+  q?: string;
+}): Promise<PaginatedResponse<OrderItem>> {
+  const qs = new URLSearchParams();
+  qs.set("page", String(params?.page ?? 1));
+  if (params?.status) qs.set("status", params.status);
+  if (params?.provider) qs.set("provider", params.provider);
+  if (params?.q) qs.set("q", params.q);
   return authFetch<PaginatedResponse<OrderItem>>(
-    `/api/v1/admin/orders?page=${page}`
+    `/api/v1/admin/orders?${qs.toString()}`
   );
+}
+
+export function verifyAdminManualOrder(
+  orderId: string,
+  note?: string
+): Promise<OrderItem> {
+  return authFetch<OrderItem>(`/api/v1/admin/orders/${orderId}/verify-manual`, {
+    method: "POST",
+    body: JSON.stringify({ note: note || null }),
+  });
+}
+
+export function rejectAdminManualOrder(
+  orderId: string,
+  reason?: string
+): Promise<OrderItem> {
+  return authFetch<OrderItem>(`/api/v1/admin/orders/${orderId}/reject-manual`, {
+    method: "POST",
+    body: JSON.stringify({ reason: reason || null }),
+  });
+}
+
+export function refundAdminOrder(
+  orderId: string,
+  reason: string
+): Promise<OrderItem> {
+  return authFetch<OrderItem>(`/api/v1/admin/orders/${orderId}/refund`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
 }

@@ -7,8 +7,11 @@ import type {
   EnrollmentItem,
   LearningCourseData,
   LessonProgressResponse,
+  OrderInitiationResponse,
   OrderItem,
   PaginatedResponse,
+  PaymentProvider,
+  PaymentVerifyResponse,
   PresignedDownloadResponse,
 } from "@/types/portal";
 
@@ -108,4 +111,44 @@ export function unmarkLessonComplete(
 
 export function fetchMyOrders(): Promise<OrderItem[]> {
   return authFetch<OrderItem[]>("/api/v1/orders/me");
+}
+
+export function createOrder(payload: {
+  course_id: string;
+  provider: PaymentProvider;
+  manual_reference?: string;
+  manual_note?: string;
+}): Promise<OrderInitiationResponse> {
+  return authFetch<OrderInitiationResponse>("/api/v1/orders", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function submitManualProof(
+  orderId: string,
+  payload: { manual_reference: string; manual_note?: string }
+): Promise<OrderItem> {
+  return authFetch<OrderItem>(`/api/v1/orders/${orderId}/manual-proof`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function verifyPaymentCallback(
+  provider: string,
+  payload: {
+    order_id?: string | null;
+    data?: string | null;
+    pidx?: string | null;
+    raw_params?: Record<string, unknown>;
+  }
+): Promise<PaymentVerifyResponse> {
+  return authFetch<PaymentVerifyResponse>(
+    `/api/v1/payments/${encodeURIComponent(provider)}/verify`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
 }

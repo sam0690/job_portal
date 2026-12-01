@@ -143,3 +143,67 @@ def build_course_enrollment_email(
         f"Start learning: {course_url}\n"
     )
     return RenderedEmail(subject=subject, html_body=html_body, text_body=text_body)
+
+
+def build_payment_receipt_email(
+    *,
+    full_name: str,
+    order_number: str,
+    course_title: str,
+    amount_npr: str,
+    provider: str,
+    course_url: str,
+) -> RenderedEmail:
+    """Render the payment receipt email sent when a paid order unlocks enrollment."""
+    safe_name = html.escape(full_name)
+    safe_order = html.escape(order_number)
+    safe_course = html.escape(course_title)
+    safe_amount = html.escape(amount_npr)
+    safe_provider = html.escape(provider)
+    safe_url = html.escape(course_url, quote=True)
+    subject = f"Payment receipt ({order_number}) — {course_title}"
+    html_body = (
+        f"<p>Hi {safe_name},</p>"
+        f"<p>Thank you! Your payment of <strong>NPR {safe_amount}</strong> via "
+        f"<strong>{safe_provider}</strong> for <strong>{safe_course}</strong> "
+        f"(Order <code>{safe_order}</code>) has been verified.</p>"
+        f'<p>Your course access is now active: <a href="{safe_url}">Start Learning</a></p>'
+    )
+    text_body = (
+        f"Hi {full_name},\n\n"
+        f"Thank you! Your payment of NPR {amount_npr} via {provider} for {course_title} "
+        f"(Order {order_number}) has been verified.\n\n"
+        f"Start learning: {course_url}\n"
+    )
+    return RenderedEmail(subject=subject, html_body=html_body, text_body=text_body)
+
+
+def build_order_refunded_email(
+    *,
+    full_name: str,
+    order_number: str,
+    course_title: str,
+    amount_npr: str,
+    reason: str,
+) -> RenderedEmail:
+    """Render the notification email sent when an admin refunds a paid order."""
+    safe_name = html.escape(full_name)
+    safe_order = html.escape(order_number)
+    safe_course = html.escape(course_title)
+    safe_amount = html.escape(amount_npr)
+    safe_reason = html.escape(reason)
+    subject = f"Order refunded ({order_number}) — {course_title}"
+    html_body = (
+        f"<p>Hi {safe_name},</p>"
+        f"<p>Your order <code>{safe_order}</code> for <strong>{safe_course}</strong> "
+        f"(<strong>NPR {safe_amount}</strong>) has been refunded, and course enrollment "
+        "has been revoked.</p>"
+        f"<p><strong>Reason:</strong> {safe_reason}</p>"
+    )
+    text_body = (
+        f"Hi {full_name},\n\n"
+        f"Your order {order_number} for {course_title} (NPR {amount_npr}) has been refunded, "
+        "and course enrollment has been revoked.\n\n"
+        f"Reason: {reason}\n"
+    )
+    return RenderedEmail(subject=subject, html_body=html_body, text_body=text_body)
