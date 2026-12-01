@@ -1,8 +1,14 @@
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import structlog
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
+from app.core.database import create_db_engine_and_sessionmaker
+from app.core.storage import BucketType, StorageService
+from app.modules.documents.models import CandidateCV, FileRecord
 from app.modules.notifications.service import send_smtp_email
 
 logger = structlog.get_logger(__name__)
@@ -32,3 +38,80 @@ async def send_email(
         text_body=text_body,
     )
     logger.info("worker_email_dispatched", job_id=ctx.get("job_id"), to_email=to_email)
+
+
+async def delete_b2_object(
+    ctx: dict[str, Any],
+    *,
+    bucket_type: str,
+    storage_key: str,
+) -> None:
+    """Delete an object from Backblaze B2 storage."""
+    settings: Settings = ctx.get("settings") or get_settings()
+    storage: StorageService = ctx.get("storage") or StorageService(settings)
+    if not settings.is_b2_configured and "storage" not in ctx:
+        logger.warning("delete_b2_object_skipped_unconfigured", storage_key=storage_key)
+        return
+    resolved_bucket: BucketType = "PUBLIC" if bucket_type == "PUBLIC" else "PRIVATE"
+    await storage.delete_object(bucket_type=resolved_bucket, storage_key=storage_key)
+    logger.info("worker_b2_object_deleted", bucket_type=resolved_bucket, storage_key=storage_key)
+
+
+async def cleanup_orphaned_files(ctx: dict[str, Any]) -> int:
+    """Purge PENDING/FAILED files older than 24 hours from B2 and mark DELETED."""
+    settings: Settings = ctx.get("settings") or get_settings()
+    storage: StorageService = ctx.get("storage") or StorageService(settings)
+    session_maker: async_sessionmaker[AsyncSession] | None = ctx.get("session_maker")
+    owns_engine = False
+    engine = None
+    if session_maker is None:
+        engine, session_maker = create_db_engine_and_sessionmaker(settings)
+        owns_engine = True
+
+    cutoff = datetime.now(UTC) - timedelta(hours=24)
+    cleaned = 0
+    try:
+        async with session_maker() as db:
+            stmt = select(FileRecord).where(
+                FileRecord.upload_status.in_(["PENDING", "FAILED"]),
+                FileRecord.created_at < cutoff,
+            )
+            stale_files = list((await db.execute(stmt)).scalars().all())
+            now = datetime.now(UTC)
+            for file_rec in stale_files:
+                if settings.is_b2_configured or "storage" in ctx:
+                    resolved_bucket: BucketType = (
+                        "PUBLIC" if file_rec.bucket_type == "PUBLIC" else "PRIVATE"
+                    )
+                    try:
+                        await storage.delete_object(
+                            bucket_type=resolved_bucket,
+                            storage_key=file_rec.storage_key,
+                        )
+                    except Exception as exc:  # pragma: no cover - defensive
+                        logger.warning(
+                            "cleanup_orphaned_b2_delete_failed",
+                            file_id=str(file_rec.id),
+                            error=str(exc),
+                        )
+                file_rec.upload_status = "DELETED"
+                file_rec.deleted_at = now
+
+                cv_stmt = select(CandidateCV).where(
+                    CandidateCV.file_id == file_rec.id,
+                    CandidateCV.deleted_at.is_(None),
+                )
+                cv = (await db.execute(cv_stmt)).scalar_one_or_none()
+                if cv is not None:
+                    cv.deleted_at = now
+                    cv.is_default = False
+                cleaned += 1
+
+            if cleaned > 0:
+                await db.commit()
+    finally:
+        if owns_engine and engine is not None:
+            await engine.dispose()
+
+    logger.info("cleanup_orphaned_files_complete", cleaned=cleaned)
+    return cleaned

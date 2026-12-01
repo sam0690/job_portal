@@ -14,6 +14,8 @@ from app.core.logging import configure_logging
 from app.core.redis import create_arq_pool, create_redis_client
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
+from app.modules.candidates.router import router as candidates_router
+from app.modules.documents.router import router as documents_router
 from app.modules.users.router import router as users_router
 
 logger = structlog.get_logger(__name__)
@@ -98,6 +100,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1_router.include_router(auth_router)
     api_v1_router.include_router(users_router)
     api_v1_router.include_router(audit_router)
+    api_v1_router.include_router(candidates_router)
+    api_v1_router.include_router(documents_router)
     app.include_router(api_v1_router)
 
     return app

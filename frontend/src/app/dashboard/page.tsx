@@ -1,8 +1,12 @@
 "use client";
 
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { RequireAuth } from "@/components/auth/require-auth";
+import { DashboardNav } from "@/components/dashboard/dashboard-nav";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -10,10 +14,29 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { fetchMyCVs, fetchMyProfile } from "@/lib/candidate-client";
 
 function DashboardContent() {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+
+  const profileQuery = useQuery({
+    queryKey: ["candidate-profile"],
+    queryFn: () => fetchMyProfile(),
+    enabled: isAuthenticated,
+  });
+
+  const cvsQuery = useQuery({
+    queryKey: ["candidate-cvs"],
+    queryFn: () => fetchMyCVs(),
+    enabled: isAuthenticated,
+  });
+
   if (!user) return null;
+
+  const completeness = profileQuery.data?.profile_completeness ?? 0;
+  const verifiedCvs =
+    cvsQuery.data?.filter((cv) => cv.upload_status === "VERIFIED") ?? [];
+  const defaultCv = verifiedCvs.find((cv) => cv.is_default);
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6">
@@ -36,39 +59,77 @@ function DashboardContent() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <DashboardNav />
+
+      <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader>
-            <CardTitle>Account Status</CardTitle>
+            <CardTitle>Profile Completeness</CardTitle>
             <CardDescription>
-              Your authentication session is active with HttpOnly refresh
-              rotation.
+              Complete your profile to stand out to recruiters.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-2 text-sm">
-            <div>
-              <span className="text-muted-foreground">Account ID: </span>
-              <span className="font-mono text-xs">{user.id}</span>
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex items-baseline justify-between">
+              <span className="text-2xl font-semibold">{completeness}%</span>
+              <span className="text-xs text-muted-foreground">
+                {profileQuery.data?.is_open_to_work
+                  ? "Open to work"
+                  : "Not open to work"}
+              </span>
             </div>
-            <div>
-              <span className="text-muted-foreground">Phone: </span>
-              <span>{user.phone ?? "Not provided"}</span>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full bg-primary transition-all"
+                style={{ width: `${completeness}%` }}
+              />
             </div>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/dashboard/profile">Edit Profile</Link>
+            </Button>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Upcoming Modules</CardTitle>
+            <CardTitle>CVs & Resumes</CardTitle>
             <CardDescription>
-              Candidate Profile, CVs, Job Applications, and Course Enrollments
-              will appear here in Milestones 2–6.
+              Private PDF CVs stored securely with short-lived access links.
             </CardDescription>
           </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            {!user.email_verified_at
-              ? "Please verify your email address before applying for jobs."
-              : "Your email is verified and ready for job applications."}
+          <CardContent className="flex flex-col gap-3 text-sm">
+            <div>
+              <span className="text-muted-foreground">Verified CVs: </span>
+              <span className="font-medium">{verifiedCvs.length}</span>
+            </div>
+            <div>
+              <span className="text-muted-foreground">Default CV: </span>
+              <span className="font-medium">
+                {defaultCv ? `${defaultCv.title} (v${defaultCv.version_number})` : "None"}
+              </span>
+            </div>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/dashboard/cvs">Manage CVs</Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Account & Privacy</CardTitle>
+            <CardDescription>
+              Manage recruitment outreach consent and account settings.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 text-sm">
+            <div className="text-muted-foreground">
+              {!user.email_verified_at
+                ? "Please verify your email address before applying for jobs."
+                : "Your email is verified and ready for job applications."}
+            </div>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/dashboard/privacy">Privacy Settings</Link>
+            </Button>
           </CardContent>
         </Card>
       </div>
