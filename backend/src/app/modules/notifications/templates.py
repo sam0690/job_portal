@@ -119,3 +119,27 @@ def build_application_status_email(
         "Sign in to TechSphere Portal to view your application timeline.\n"
     )
     return RenderedEmail(subject=subject, html_body=html_body, text_body=text_body)
+
+
+def build_course_enrollment_email(
+    *,
+    full_name: str,
+    course_title: str,
+    course_url: str,
+) -> RenderedEmail:
+    """Render the confirmation email sent when a student enrolls in a course."""
+    safe_name = html.escape(full_name)
+    safe_course = html.escape(course_title)
+    safe_url = html.escape(course_url, quote=True)
+    subject = f"Enrolled in {course_title}"
+    html_body = (
+        f"<p>Hi {safe_name},</p>"
+        f"<p>You are now enrolled in <strong>{safe_course}</strong> on TechSphere Portal.</p>"
+        f'<p><a href="{safe_url}">Start Learning</a></p>'
+    )
+    text_body = (
+        f"Hi {full_name},\n\n"
+        f"You are now enrolled in {course_title} on TechSphere Portal.\n\n"
+        f"Start learning: {course_url}\n"
+    )
+    return RenderedEmail(subject=subject, html_body=html_body, text_body=text_body)

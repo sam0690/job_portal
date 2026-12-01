@@ -225,6 +225,14 @@ export interface AdminCandidateDetail extends AdminCandidateSummary {
   cvs: AdminCandidateCVItem[];
 }
 
+export interface CourseResourceSummary {
+  id: string;
+  title: string;
+  original_filename: string;
+  size_bytes: number;
+  sort_order: number;
+}
+
 export interface CourseSummary {
   id: string;
   slug: string;
@@ -232,27 +240,96 @@ export interface CourseSummary {
   subtitle: string | null;
   category: string | null;
   level: string | null;
+  instructor_name: string;
   price_npr: number;
+  currency: string;
   is_free: boolean;
   thumbnail_url: string | null;
   lessons_count: number;
   is_published: boolean;
+  published_at?: string | null;
+}
+
+export interface CourseLessonSummary {
+  id: string;
+  title: string;
+  content_type: "TEXT" | "VIDEO";
+  duration_minutes: number | null;
+  is_preview: boolean;
+  sort_order: number;
+  resources_count: number;
 }
 
 export interface CourseModuleItem {
   id: string;
   title: string;
-  lessons: Array<{
-    id: string;
-    title: string;
-    is_preview: boolean;
-    duration_minutes: number | null;
-  }>;
+  description: string | null;
+  sort_order: number;
+  lessons: CourseLessonSummary[];
 }
 
 export interface CourseDetail extends CourseSummary {
+  instructor_bio: string | null;
   description_html: string;
   modules: CourseModuleItem[];
+}
+
+export interface CourseLessonContent {
+  id: string;
+  module_id: string;
+  course_id: string;
+  course_slug: string;
+  title: string;
+  content_type: "TEXT" | "VIDEO";
+  content_html: string;
+  media_url: string | null;
+  media_provider: string | null;
+  duration_minutes: number | null;
+  is_preview: boolean;
+  resources: CourseResourceSummary[];
+}
+
+export interface AdminCourseLesson {
+  id: string;
+  module_id: string;
+  title: string;
+  content_type: "TEXT" | "VIDEO";
+  content_html: string;
+  media_url: string | null;
+  media_provider: string | null;
+  duration_minutes: number | null;
+  is_preview: boolean;
+  sort_order: number;
+  resources: CourseResourceSummary[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminCourseModule {
+  id: string;
+  course_id: string;
+  title: string;
+  description: string | null;
+  sort_order: number;
+  lessons: AdminCourseLesson[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminCourseDetail extends CourseSummary {
+  instructor_bio: string | null;
+  description_html: string;
+  thumbnail_file_id: string | null;
+  modules: AdminCourseModule[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CourseUploadIntentResponse {
+  file_id: string;
+  upload_url: string;
+  storage_key: string;
+  expires_in_seconds: number;
 }
 
 export interface EnrollmentItem {
@@ -260,9 +337,28 @@ export interface EnrollmentItem {
   course_id: string;
   course_slug: string;
   course_title: string;
+  instructor_name: string;
+  thumbnail_url: string | null;
+  lessons_count: number;
   status: "ACTIVE" | "REVOKED";
   progress_percent: number;
   enrolled_at: string;
+  completed_at: string | null;
+}
+
+export interface LearningCourseData {
+  enrollment: EnrollmentItem;
+  course: CourseDetail;
+  completed_lesson_ids: string[];
+}
+
+export interface LessonProgressResponse {
+  course_id: string;
+  lesson_id: string;
+  is_completed: boolean;
+  progress_percent: number;
+  completed_at: string | null;
+  completed_lesson_ids: string[];
 }
 
 export interface OrderItem {

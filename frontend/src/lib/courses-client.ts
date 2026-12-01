@@ -2,15 +2,21 @@ import { apiFetch } from "@/lib/api-client";
 import { authFetch } from "@/lib/auth-client";
 import type {
   CourseDetail,
+  CourseLessonContent,
   CourseSummary,
   EnrollmentItem,
+  LearningCourseData,
+  LessonProgressResponse,
   OrderItem,
   PaginatedResponse,
+  PresignedDownloadResponse,
 } from "@/types/portal";
 
 export interface CourseSearchParams {
   q?: string;
   pricing?: "all" | "free" | "paid";
+  category?: string;
+  level?: string;
   page?: number;
   page_size?: number;
 }
@@ -23,6 +29,8 @@ export function fetchPublicCourses(
   if (params.pricing && params.pricing !== "all") {
     qs.set("is_free", params.pricing === "free" ? "true" : "false");
   }
+  if (params.category) qs.set("category", params.category);
+  if (params.level) qs.set("level", params.level);
   if (params.page) qs.set("page", String(params.page));
   if (params.page_size) qs.set("page_size", String(params.page_size));
   const query = qs.toString();
@@ -35,6 +43,33 @@ export function fetchPublicCourseBySlug(slug: string): Promise<CourseDetail> {
   return apiFetch<CourseDetail>(`/api/v1/courses/${encodeURIComponent(slug)}`);
 }
 
+export function fetchPreviewLessonContent(
+  slug: string,
+  lessonId: string
+): Promise<CourseLessonContent> {
+  return apiFetch<CourseLessonContent>(
+    `/api/v1/courses/${encodeURIComponent(slug)}/lessons/${lessonId}`
+  );
+}
+
+export function fetchEnrolledLessonContent(
+  slug: string,
+  lessonId: string
+): Promise<CourseLessonContent> {
+  return authFetch<CourseLessonContent>(
+    `/api/v1/courses/${encodeURIComponent(slug)}/lessons/${lessonId}`
+  );
+}
+
+export function fetchCourseResourceDownloadUrl(
+  courseId: string,
+  resourceId: string
+): Promise<PresignedDownloadResponse> {
+  return authFetch<PresignedDownloadResponse>(
+    `/api/v1/courses/${courseId}/resources/${resourceId}/download-url`
+  );
+}
+
 export function enrollInFreeCourse(courseId: string): Promise<EnrollmentItem> {
   return authFetch<EnrollmentItem>(`/api/v1/courses/${courseId}/enroll`, {
     method: "POST",
@@ -43,6 +78,32 @@ export function enrollInFreeCourse(courseId: string): Promise<EnrollmentItem> {
 
 export function fetchMyEnrollments(): Promise<EnrollmentItem[]> {
   return authFetch<EnrollmentItem[]>("/api/v1/enrollments/me");
+}
+
+export function fetchLearningCourse(slug: string): Promise<LearningCourseData> {
+  return authFetch<LearningCourseData>(
+    `/api/v1/enrollments/me/courses/${encodeURIComponent(slug)}`
+  );
+}
+
+export function markLessonComplete(
+  courseId: string,
+  lessonId: string
+): Promise<LessonProgressResponse> {
+  return authFetch<LessonProgressResponse>(
+    `/api/v1/enrollments/me/courses/${courseId}/lessons/${lessonId}/complete`,
+    { method: "POST" }
+  );
+}
+
+export function unmarkLessonComplete(
+  courseId: string,
+  lessonId: string
+): Promise<LessonProgressResponse> {
+  return authFetch<LessonProgressResponse>(
+    `/api/v1/enrollments/me/courses/${courseId}/lessons/${lessonId}/complete`,
+    { method: "DELETE" }
+  );
 }
 
 export function fetchMyOrders(): Promise<OrderItem[]> {

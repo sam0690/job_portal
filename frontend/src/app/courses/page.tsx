@@ -141,28 +141,46 @@ function CoursesCatalogContent() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {coursesQuery.data?.items.map((course) => (
-            <Card key={course.id} className="flex flex-col justify-between">
-              <CardHeader>
-                <div className="flex items-center justify-between gap-2">
-                  <StatusBadge
-                    label={
-                      course.is_free
-                        ? "Free"
-                        : `NPR ${course.price_npr.toLocaleString()}`
-                    }
-                    tone={course.is_free ? "success" : "info"}
-                  />
-                  {course.level ? (
-                    <span className="text-xs text-muted-foreground">
-                      {course.level}
-                    </span>
-                  ) : null}
-                </div>
-                <CardTitle className="pt-2 text-lg">{course.title}</CardTitle>
-                {course.subtitle ? (
-                  <CardDescription>{course.subtitle}</CardDescription>
+            <Card key={course.id} className="flex flex-col justify-between overflow-hidden">
+              <div>
+                {course.thumbnail_url ? (
+                  <Link href={`/courses/${course.slug}`} className="block border-b bg-muted">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={course.thumbnail_url}
+                      alt={course.title}
+                      className="aspect-video w-full object-cover"
+                    />
+                  </Link>
                 ) : null}
-              </CardHeader>
+                <CardHeader>
+                  <div className="flex items-center justify-between gap-2">
+                    <StatusBadge
+                      label={
+                        course.is_free
+                          ? "Free"
+                          : `NPR ${Number(course.price_npr).toLocaleString()}`
+                      }
+                      tone={course.is_free ? "success" : "info"}
+                    />
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {course.category ? <span>{course.category}</span> : null}
+                      {course.level ? <span>· {course.level}</span> : null}
+                    </div>
+                  </div>
+                  <CardTitle className="pt-2 text-lg">
+                    <Link href={`/courses/${course.slug}`} className="hover:text-primary">
+                      {course.title}
+                    </Link>
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    By {course.instructor_name}
+                  </p>
+                  {course.subtitle ? (
+                    <CardDescription>{course.subtitle}</CardDescription>
+                  ) : null}
+                </CardHeader>
+              </div>
               <CardContent className="flex items-center justify-between border-t pt-4 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1">
                   <BookOpenIcon className="size-3.5" aria-hidden="true" />

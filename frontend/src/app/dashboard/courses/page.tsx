@@ -72,12 +72,17 @@ function MyCoursesContent() {
               className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-5"
             >
               <div className="flex items-start justify-between gap-2">
-                <Link
-                  href={`/courses/${item.course_slug}`}
-                  className="font-semibold hover:text-primary"
-                >
-                  {item.course_title}
-                </Link>
+                <div>
+                  <Link
+                    href={`/dashboard/courses/${item.course_slug}/learn`}
+                    className="font-semibold hover:text-primary"
+                  >
+                    {item.course_title}
+                  </Link>
+                  <p className="text-xs text-muted-foreground">
+                    By {item.instructor_name} · {item.lessons_count} lessons
+                  </p>
+                </div>
                 <StatusBadge
                   label={item.status}
                   tone={item.status === "ACTIVE" ? "success" : "danger"}
@@ -90,11 +95,20 @@ function MyCoursesContent() {
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                   <div
-                    className="h-full bg-primary"
+                    className="h-full bg-primary transition-all"
                     style={{ width: `${item.progress_percent}%` }}
                   />
                 </div>
               </div>
+              {item.status === "ACTIVE" ? (
+                <div className="flex justify-end pt-1">
+                  <Button asChild size="sm">
+                    <Link href={`/dashboard/courses/${item.course_slug}/learn`}>
+                      {item.progress_percent > 0 ? "Continue Learning" : "Start Learning"}
+                    </Link>
+                  </Button>
+                </div>
+              ) : null}
             </div>
           ))}
         </div>
