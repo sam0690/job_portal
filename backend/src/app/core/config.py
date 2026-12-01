@@ -58,6 +58,23 @@ class Settings(BaseSettings):
     SEED_SUPER_ADMIN_PASSWORD: str = "SuperAdmin123!"
     SEED_SUPER_ADMIN_NAME: str = "Platform Super Admin"
 
+    B2_ENDPOINT_URL: str | None = None
+    B2_REGION: str = "us-west-004"
+    B2_KEY_ID: str | None = None
+    B2_APPLICATION_KEY: str | None = None
+    B2_PRIVATE_BUCKET: str = "portal-private"
+    B2_PUBLIC_BUCKET: str = "portal-public"
+    B2_PRESIGNED_PUT_EXPIRE_SECONDS: int = 300
+    B2_PRESIGNED_GET_EXPIRE_SECONDS: int = 90
+    CV_MAX_SIZE_BYTES: int = 5 * 1024 * 1024
+    PRIVACY_POLICY_VERSION: str = "2026-01"
+    RECRUITMENT_CONSENT_VERSION: str = "2026-01"
+
+    @property
+    def is_b2_configured(self) -> bool:
+        """Return whether Backblaze B2 S3 credentials and endpoint are configured."""
+        return bool(self.B2_ENDPOINT_URL and self.B2_KEY_ID and self.B2_APPLICATION_KEY)
+
     @property
     def is_cookie_secure(self) -> bool:
         """Return whether auth cookies must carry the Secure attribute."""
