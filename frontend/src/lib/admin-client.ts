@@ -5,9 +5,11 @@ import type {
   AdminCandidateDetail,
   AdminCandidateSummary,
   AdminCompany,
+  AdminCourseDetail,
   AdminJobDetail,
   ApplicationStatus,
   CourseSummary,
+  CourseUploadIntentResponse,
   ExperienceLevel,
   JobStatus,
   JobType,
@@ -260,10 +262,185 @@ export function getAdminCandidateCvDownloadUrl(
 }
 
 export function fetchAdminCourses(
-  page = 1
+  page = 1,
+  q?: string
 ): Promise<PaginatedResponse<CourseSummary>> {
+  const qs = new URLSearchParams({ page: String(page) });
+  if (q) qs.set("q", q);
   return authFetch<PaginatedResponse<CourseSummary>>(
-    `/api/v1/admin/courses?page=${page}`
+    `/api/v1/admin/courses?${qs.toString()}`
+  );
+}
+
+export function fetchAdminCourseDetail(
+  courseId: string
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>(`/api/v1/admin/courses/${courseId}`);
+}
+
+export interface AdminCoursePayload {
+  title: string;
+  slug?: string;
+  subtitle?: string | null;
+  category?: string | null;
+  level?: "BEGINNER" | "INTERMEDIATE" | "ADVANCED" | null;
+  instructor_name: string;
+  instructor_bio?: string | null;
+  description_html: string;
+  is_free: boolean;
+  price_npr: number;
+}
+
+export function createAdminCourse(
+  payload: AdminCoursePayload
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>("/api/v1/admin/courses", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminCourse(
+  courseId: string,
+  payload: Partial<AdminCoursePayload> & { is_published?: boolean }
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>(`/api/v1/admin/courses/${courseId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAdminCourse(courseId: string): Promise<void> {
+  return authFetch<void>(`/api/v1/admin/courses/${courseId}`, {
+    method: "DELETE",
+  });
+}
+
+export function createCourseThumbnailUploadUrl(
+  courseId: string,
+  payload: {
+    filename: string;
+    content_type: "image/png" | "image/jpeg" | "image/webp";
+    size_bytes: number;
+  }
+): Promise<CourseUploadIntentResponse> {
+  return authFetch<CourseUploadIntentResponse>(
+    `/api/v1/admin/courses/${courseId}/thumbnail/upload-url`,
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export function confirmCourseThumbnailUpload(
+  courseId: string,
+  fileId: string
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>(
+    `/api/v1/admin/courses/${courseId}/thumbnail/confirm`,
+    { method: "POST", body: JSON.stringify({ file_id: fileId }) }
+  );
+}
+
+export function createCourseModule(
+  courseId: string,
+  payload: { title: string; description?: string | null; sort_order?: number }
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>(
+    `/api/v1/admin/courses/${courseId}/modules`,
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export function updateCourseModule(
+  courseId: string,
+  moduleId: string,
+  payload: { title?: string; description?: string | null; sort_order?: number }
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>(
+    `/api/v1/admin/courses/${courseId}/modules/${moduleId}`,
+    { method: "PATCH", body: JSON.stringify(payload) }
+  );
+}
+
+export function deleteCourseModule(
+  courseId: string,
+  moduleId: string
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>(
+    `/api/v1/admin/courses/${courseId}/modules/${moduleId}`,
+    { method: "DELETE" }
+  );
+}
+
+export interface AdminLessonPayload {
+  title: string;
+  content_type?: "TEXT" | "VIDEO";
+  content_html: string;
+  duration_minutes?: number | null;
+  is_preview?: boolean;
+  sort_order?: number;
+}
+
+export function createCourseLesson(
+  courseId: string,
+  moduleId: string,
+  payload: AdminLessonPayload
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>(
+    `/api/v1/admin/courses/${courseId}/modules/${moduleId}/lessons`,
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export function updateCourseLesson(
+  courseId: string,
+  lessonId: string,
+  payload: Partial<AdminLessonPayload>
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>(
+    `/api/v1/admin/courses/${courseId}/lessons/${lessonId}`,
+    { method: "PATCH", body: JSON.stringify(payload) }
+  );
+}
+
+export function deleteCourseLesson(
+  courseId: string,
+  lessonId: string
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>(
+    `/api/v1/admin/courses/${courseId}/lessons/${lessonId}`,
+    { method: "DELETE" }
+  );
+}
+
+export function createCourseResourceUploadUrl(
+  courseId: string,
+  lessonId: string,
+  payload: { filename: string; content_type: "application/pdf"; size_bytes: number }
+): Promise<CourseUploadIntentResponse> {
+  return authFetch<CourseUploadIntentResponse>(
+    `/api/v1/admin/courses/${courseId}/lessons/${lessonId}/resources/upload-url`,
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export function confirmCourseResourceUpload(
+  courseId: string,
+  lessonId: string,
+  payload: { file_id: string; title: string; sort_order?: number }
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>(
+    `/api/v1/admin/courses/${courseId}/lessons/${lessonId}/resources/confirm`,
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export function deleteCourseResource(
+  courseId: string,
+  resourceId: string
+): Promise<AdminCourseDetail> {
+  return authFetch<AdminCourseDetail>(
+    `/api/v1/admin/courses/${courseId}/resources/${resourceId}`,
+    { method: "DELETE" }
   );
 }
 

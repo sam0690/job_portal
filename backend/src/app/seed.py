@@ -9,11 +9,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
-from app.core.database import create_db_engine_and_sessionmaker
+from app.core.database import create_db_engine_and_sessionmaker, uuid7
 from app.core.security import hash_password
 from app.modules.audit.service import record_audit_event
 from app.modules.candidates.models import Skill
 from app.modules.companies.models import Company
+from app.modules.courses.models import Course, CourseLesson, CourseModule
 from app.modules.jobs.models import Job, JobCategory, JobSkill
 from app.modules.users.models import User
 from app.modules.users.permissions import UserRole
@@ -406,6 +407,299 @@ async def seed_sample_companies_and_jobs(
     return companies_added, jobs_added
 
 
+class _SampleLessonSpec(TypedDict):
+    title: str
+    content_html: str
+    duration_minutes: int
+    is_preview: bool
+
+
+class _SampleModuleSpec(TypedDict):
+    title: str
+    description: str
+    lessons: tuple[_SampleLessonSpec, ...]
+
+
+class _SampleCourseSpec(TypedDict):
+    slug: str
+    title: str
+    subtitle: str
+    category: str
+    level: str
+    instructor_name: str
+    instructor_bio: str
+    description_html: str
+    is_free: bool
+    price_npr: str
+    modules: tuple[_SampleModuleSpec, ...]
+
+
+SAMPLE_COURSES: tuple[_SampleCourseSpec, ...] = (
+    {
+        "slug": "fastapi-postgresql-production",
+        "title": "Production FastAPI & Async PostgreSQL",
+        "subtitle": "Design modular monoliths with SQLAlchemy 2.x, Alembic, and Redis.",
+        "category": "Backend",
+        "level": "INTERMEDIATE",
+        "instructor_name": "Sita Gurung",
+        "instructor_bio": (
+            "Staff Backend Engineer with 9+ years building high-throughput Python APIs "
+            "and distributed data systems."
+        ),
+        "description_html": (
+            "<p>Learn how to structure a production-ready FastAPI application using "
+            "async SQLAlchemy 2.x, deterministic migrations, structured logging, and RBAC.</p>"
+            "<ul><li>Clean module boundaries</li>"
+            "<li>Async session management &amp; connection pooling</li>"
+            "<li>Background jobs with Redis &amp; ARQ</li></ul>"
+        ),
+        "is_free": True,
+        "price_npr": "0.00",
+        "modules": (
+            {
+                "title": "Architecture & Async Foundations",
+                "description": (
+                    "Set up a modular FastAPI factory with typed settings and async SQLAlchemy."
+                ),
+                "lessons": (
+                    {
+                        "title": "Modular Monolith Project Layout",
+                        "content_html": (
+                            "<h2>Why Modular Monoliths?</h2>"
+                            "<p>Grouping models, schemas, services, and routers by domain "
+                            "keeps coupling low while preserving ACID transactions.</p>"
+                        ),
+                        "duration_minutes": 12,
+                        "is_preview": True,
+                    },
+                    {
+                        "title": "AsyncSession Lifecycles & Savepoints",
+                        "content_html": (
+                            "<h2>Managing Async Sessions</h2>"
+                            "<p>Always scope one <code>AsyncSession</code> per request and "
+                            "avoid sharing session objects across concurrent tasks.</p>"
+                        ),
+                        "duration_minutes": 18,
+                        "is_preview": False,
+                    },
+                ),
+            },
+            {
+                "title": "Security, RBAC & Testing",
+                "description": (
+                    "Implement Argon2id auth, granular permissions, and real PostgreSQL tests."
+                ),
+                "lessons": (
+                    {
+                        "title": "Dependency-Injected Permission Guards",
+                        "content_html": (
+                            "<h2>Granular Staff Permissions</h2>"
+                            "<p>Compose FastAPI dependencies like "
+                            "<code>require_permission(...)</code> so every endpoint declares "
+                            "its exact authorization boundary.</p>"
+                        ),
+                        "duration_minutes": 15,
+                        "is_preview": False,
+                    },
+                ),
+            },
+        ),
+    },
+    {
+        "slug": "nextjs-app-router-typescript",
+        "title": "Next.js App Router & TypeScript Patterns",
+        "subtitle": "Build fast, SEO-indexed web apps with Server Components and TanStack Query.",
+        "category": "Frontend",
+        "level": "BEGINNER",
+        "instructor_name": "Aarav Shrestha",
+        "instructor_bio": (
+            "Principal Frontend Architect focused on React performance, "
+            "accessibility, and design systems."
+        ),
+        "description_html": (
+            "<p>Master the Next.js App Router mental model: when to use Server Components "
+            "for SEO and SSR, and when to pair Client Components with TanStack Query.</p>"
+        ),
+        "is_free": True,
+        "price_npr": "0.00",
+        "modules": (
+            {
+                "title": "Server vs. Client Components",
+                "description": "Understand rendering boundaries, metadata, and structured JSON-LD.",
+                "lessons": (
+                    {
+                        "title": "SEO Metadata & JSON-LD in App Router",
+                        "content_html": (
+                            "<h2>Server-First SEO</h2>"
+                            "<p>Use <code>generateMetadata</code> and "
+                            "<code>application/ld+json</code> scripts on dynamic routes so "
+                            "search engines index rich snippets.</p>"
+                        ),
+                        "duration_minutes": 10,
+                        "is_preview": True,
+                    },
+                    {
+                        "title": "Optimistic UI with TanStack Query",
+                        "content_html": (
+                            "<h2>Query Keys &amp; Invalidation</h2>"
+                            "<p>Keep client state synchronized with backend mutations "
+                            "using targeted query invalidation.</p>"
+                        ),
+                        "duration_minutes": 16,
+                        "is_preview": False,
+                    },
+                ),
+            },
+        ),
+    },
+    {
+        "slug": "postgresql-indexing-performance",
+        "title": "PostgreSQL Indexing & Query Tuning",
+        "subtitle": "Master B-Tree, GIN, trigram search, and EXPLAIN ANALYZE.",
+        "category": "Data",
+        "level": "ADVANCED",
+        "instructor_name": "Bikash Adhikari",
+        "instructor_bio": (
+            "Database Reliability Engineer specializing in PostgreSQL internals "
+            "and query optimization."
+        ),
+        "description_html": (
+            "<p>Go beyond basic indexes. Learn how PostgreSQL executes queries, "
+            "when partial indexes shine, and how to power fast full-text search.</p>"
+        ),
+        "is_free": True,
+        "price_npr": "0.00",
+        "modules": (
+            {
+                "title": "Index Internals",
+                "description": "B-Tree selectivity, partial indexes, and GIN trigram operators.",
+                "lessons": (
+                    {
+                        "title": "Reading EXPLAIN (ANALYZE, BUFFERS)",
+                        "content_html": (
+                            "<h2>Spotting Sequential Scans</h2>"
+                            "<p>Compare estimated vs. actual rows and watch buffer hits vs. "
+                            "reads to validate index usage.</p>"
+                        ),
+                        "duration_minutes": 14,
+                        "is_preview": True,
+                    },
+                    {
+                        "title": "Full-Text Search with TSVECTOR & GIN",
+                        "content_html": (
+                            "<h2>Weighted Search Vectors</h2>"
+                            "<p>Combine <code>setweight</code> with <code>ts_rank</code> "
+                            "for instant, zero-dependency search.</p>"
+                        ),
+                        "duration_minutes": 20,
+                        "is_preview": False,
+                    },
+                ),
+            },
+        ),
+    },
+    {
+        "slug": "docker-kubernetes-devops-bootcamp",
+        "title": "Docker & Production Deployment Essentials",
+        "subtitle": "Containerize full-stack apps with multi-stage builds, Caddy, and CI/CD.",
+        "category": "DevOps",
+        "level": "INTERMEDIATE",
+        "instructor_name": "Prakash Tamang",
+        "instructor_bio": (
+            "DevOps Lead managing cloud-native deployments and automated CI pipelines."
+        ),
+        "description_html": (
+            "<p>Ship reliable containers from local Docker Compose to production VPS "
+            "deployments with automated TLS and zero-downtime migrations.</p>"
+        ),
+        "is_free": False,
+        "price_npr": "2499.00",
+        "modules": (
+            {
+                "title": "Multi-Stage Dockerfiles",
+                "description": "Minimize image size and run non-root containers safely.",
+                "lessons": (
+                    {
+                        "title": "Layer Caching & Security Hardening",
+                        "content_html": (
+                            "<h2>Lean Production Images</h2>"
+                            "<p>Copy lockfiles first to maximize build cache hits and drop "
+                            "build-time toolchains in the final stage.</p>"
+                        ),
+                        "duration_minutes": 15,
+                        "is_preview": True,
+                    },
+                ),
+            },
+        ),
+    },
+)
+
+
+async def seed_sample_courses(
+    db: AsyncSession,
+    *,
+    actor_id: UUID,
+) -> int:
+    """Idempotently seed sample published courses, modules, and lessons."""
+    existing_slugs = set((await db.execute(select(Course.slug))).scalars().all())
+    added = 0
+    now = datetime.now(UTC)
+
+    for cspec in SAMPLE_COURSES:
+        if cspec["slug"] in existing_slugs:
+            continue
+        course = Course(
+            id=uuid7(),
+            slug=cspec["slug"],
+            title=cspec["title"],
+            subtitle=cspec["subtitle"],
+            category=cspec["category"],
+            level=cspec["level"],
+            instructor_name=cspec["instructor_name"],
+            instructor_bio=cspec["instructor_bio"],
+            description_html=cspec["description_html"],
+            is_free=cspec["is_free"],
+            price_npr=Decimal(cspec["price_npr"]),
+            currency="NPR",
+            is_published=True,
+            published_at=now,
+            created_by=actor_id,
+        )
+        db.add(course)
+        await db.flush()
+
+        for mod_idx, mspec in enumerate(cspec["modules"]):
+            mod = CourseModule(
+                id=uuid7(),
+                course_id=course.id,
+                title=mspec["title"],
+                description=mspec["description"],
+                sort_order=mod_idx,
+            )
+            db.add(mod)
+            await db.flush()
+
+            for les_idx, lspec in enumerate(mspec["lessons"]):
+                db.add(
+                    CourseLesson(
+                        id=uuid7(),
+                        module_id=mod.id,
+                        title=lspec["title"],
+                        content_type="TEXT",
+                        content_html=lspec["content_html"],
+                        duration_minutes=lspec["duration_minutes"],
+                        is_preview=lspec["is_preview"],
+                        sort_order=les_idx,
+                    )
+                )
+        added += 1
+
+    if added > 0:
+        await db.commit()
+    return added
+
+
 async def run_seed() -> None:
     """Run all idempotent database seeders."""
     settings = get_settings()
@@ -430,6 +724,8 @@ async def run_seed() -> None:
                 companies_added=companies_added,
                 jobs_added=jobs_added,
             )
+            courses_added = await seed_sample_courses(session, actor_id=user.id)
+            logger.info("seed_sample_courses_complete", courses_added=courses_added)
     finally:
         await engine.dispose()
 
