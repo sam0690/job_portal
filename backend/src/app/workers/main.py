@@ -5,7 +5,7 @@ from arq.connections import RedisSettings
 
 from app.core.config import get_settings
 from app.core.logging import configure_logging
-from app.workers.tasks import ping
+from app.workers.tasks import ping, send_email
 
 logger = structlog.get_logger(__name__)
 
@@ -26,7 +26,8 @@ async def on_shutdown(ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """ARQ WorkerSettings entrypoint (`arq app.workers.main.WorkerSettings`)."""
 
-    functions = [ping]
+    functions = [ping, send_email]
+    max_tries = 5
     on_startup = on_startup
     on_shutdown = on_shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().REDIS_URL)
