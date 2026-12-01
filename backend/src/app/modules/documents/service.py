@@ -277,22 +277,31 @@ async def soft_delete_cv(
     cv_id: UUID,
     arq_pool: ArqRedis | None,
 ) -> None:
-    """Soft-delete a candidate CV and enqueue B2 object removal."""
+    """Soft-delete a CV; preserve B2 file if referenced by applications (ADR-03)."""
+    from app.modules.applications.models import JobApplication
+
     cv = await _get_owned_cv(db, cv_id=cv_id, user_id=user_id)
+    has_applications = (
+        await db.execute(select(JobApplication.id).where(JobApplication.cv_id == cv.id).limit(1))
+    ).scalar_one_or_none() is not None
+
     now = datetime.now(UTC)
     cv.deleted_at = now
     cv.is_default = False
-    cv.file.upload_status = "DELETED"
-    cv.file.deleted_at = now
     storage_key = cv.file.storage_key
     bucket_type = cv.file.bucket_type
+
+    if not has_applications:
+        cv.file.upload_status = "DELETED"
+        cv.file.deleted_at = now
+
     await db.commit()
 
     from app.modules.candidates.service import recompute_profile_completeness_if_exists
 
     await recompute_profile_completeness_if_exists(db, user_id=user_id)
 
-    if arq_pool is not None:
+    if not has_applications and arq_pool is not None:
         try:
             await arq_pool.enqueue_job(
                 "delete_b2_object",

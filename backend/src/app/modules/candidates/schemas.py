@@ -190,3 +190,45 @@ class AccountDeleteRequest(BaseModel):
     """Password confirmation required before permanent account anonymization."""
 
     password: str = Field(min_length=1, max_length=128)
+
+
+class AdminCandidateCVItem(BaseModel):
+    """Verified CV metadata exposed to authorized admins in the talent pool."""
+
+    id: UUID
+    title: str
+    version_number: int
+    is_default: bool
+    original_filename: str
+    size_bytes: int
+    created_at: datetime
+
+
+class AdminCandidateSummary(BaseModel):
+    """Consent-filtered talent pool summary item for admin review."""
+
+    user_id: UUID
+    full_name: str
+    email: str
+    headline: str | None
+    location: str | None
+    years_of_experience: int | None
+    preferred_job_type: str | None
+    is_open_to_work: bool
+    profile_completeness: int
+    skills: list[SkillResponse]
+    default_cv_id: UUID | None
+    consent_granted_at: datetime
+
+
+class AdminCandidateDetail(AdminCandidateSummary):
+    """Full consent-filtered candidate profile and active CVs for admin review."""
+
+    summary: str | None
+    expected_salary_min: int | None
+    expected_salary_max: int | None
+    linkedin_url: str | None
+    portfolio_url: str | None
+    educations: list[EducationResponse]
+    experiences: list[ExperienceResponse]
+    cvs: list[AdminCandidateCVItem]

@@ -1,14 +1,19 @@
 import { authFetch } from "@/lib/auth-client";
 import type {
+  AdminApplication,
+  AdminApplicationDetail,
+  AdminCandidateDetail,
+  AdminCandidateSummary,
   AdminCompany,
   AdminJobDetail,
+  ApplicationStatus,
   CourseSummary,
   ExperienceLevel,
-  JobApplication,
   JobStatus,
   JobType,
   OrderItem,
   PaginatedResponse,
+  PresignedDownloadResponse,
   WorkMode,
 } from "@/types/portal";
 
@@ -155,11 +160,102 @@ export function deleteAdminJob(jobId: string): Promise<void> {
   });
 }
 
-export function fetchAdminApplications(
-  page = 1
-): Promise<PaginatedResponse<JobApplication>> {
-  return authFetch<PaginatedResponse<JobApplication>>(
-    `/api/v1/admin/applications?page=${page}`
+export function fetchAdminApplications(params?: {
+  page?: number;
+  job_id?: string;
+  status?: string;
+  q?: string;
+}): Promise<PaginatedResponse<AdminApplication>> {
+  const qs = new URLSearchParams({
+    page: String(params?.page ?? 1),
+    page_size: "25",
+  });
+  if (params?.job_id) qs.set("job_id", params.job_id);
+  if (params?.status) qs.set("status", params.status);
+  if (params?.q) qs.set("q", params.q);
+  return authFetch<PaginatedResponse<AdminApplication>>(
+    `/api/v1/admin/applications?${qs.toString()}`
+  );
+}
+
+export function fetchAdminApplicationDetail(
+  applicationId: string
+): Promise<AdminApplicationDetail> {
+  return authFetch<AdminApplicationDetail>(
+    `/api/v1/admin/applications/${applicationId}`
+  );
+}
+
+export function updateAdminApplicationStatus(
+  applicationId: string,
+  payload: {
+    status: ApplicationStatus;
+    note?: string | null;
+    internal_notes?: string | null;
+  }
+): Promise<AdminApplicationDetail> {
+  return authFetch<AdminApplicationDetail>(
+    `/api/v1/admin/applications/${applicationId}/status`,
+    { method: "PATCH", body: payload }
+  );
+}
+
+export function updateAdminApplicationNotes(
+  applicationId: string,
+  internal_notes: string | null
+): Promise<AdminApplicationDetail> {
+  return authFetch<AdminApplicationDetail>(
+    `/api/v1/admin/applications/${applicationId}/notes`,
+    { method: "PATCH", body: { internal_notes } }
+  );
+}
+
+export function getAdminApplicationCvDownloadUrl(
+  applicationId: string
+): Promise<PresignedDownloadResponse> {
+  return authFetch<PresignedDownloadResponse>(
+    `/api/v1/admin/applications/${applicationId}/cv/download-url`
+  );
+}
+
+export function fetchAdminCandidates(params?: {
+  page?: number;
+  q?: string;
+  skill?: string;
+  is_open_to_work?: boolean;
+  min_years_exp?: number;
+}): Promise<PaginatedResponse<AdminCandidateSummary>> {
+  const qs = new URLSearchParams({
+    page: String(params?.page ?? 1),
+    page_size: "25",
+  });
+  if (params?.q) qs.set("q", params.q);
+  if (params?.skill) qs.set("skill", params.skill);
+  if (params?.is_open_to_work !== undefined) {
+    qs.set("is_open_to_work", String(params.is_open_to_work));
+  }
+  if (params?.min_years_exp !== undefined) {
+    qs.set("min_years_exp", String(params.min_years_exp));
+  }
+  return authFetch<PaginatedResponse<AdminCandidateSummary>>(
+    `/api/v1/admin/candidates?${qs.toString()}`
+  );
+}
+
+export function fetchAdminCandidateDetail(
+  candidateId: string
+): Promise<AdminCandidateDetail> {
+  return authFetch<AdminCandidateDetail>(
+    `/api/v1/admin/candidates/${candidateId}`
+  );
+}
+
+export function getAdminCandidateCvDownloadUrl(
+  candidateId: string,
+  cvId: string
+): Promise<PresignedDownloadResponse> {
+  return authFetch<PresignedDownloadResponse>(
+    `/api/v1/admin/candidates/${candidateId}/cvs/${cvId}/download-url`
   );
 }
 

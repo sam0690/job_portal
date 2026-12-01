@@ -27,6 +27,11 @@ export function AdminNav() {
       visible: hasPermission("applications:read"),
     },
     {
+      href: "/admin/candidates",
+      label: "Talent Pool",
+      visible: hasPermission("applications:read"),
+    },
+    {
       href: "/admin/courses",
       label: "Courses",
       visible: hasPermission("courses:write"),

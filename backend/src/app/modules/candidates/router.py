@@ -7,11 +7,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.database import get_db
-from app.core.rate_limit import get_client_ip
+from app.core.pagination import Page, PaginationParams, get_pagination_params
+from app.core.rate_limit import get_client_ip, rate_limit
 from app.core.redis import get_arq_pool
-from app.modules.auth.dependencies import AuthenticatedUser, get_app_settings, require_user
+from app.core.storage import StorageDep
+from app.modules.auth.dependencies import (
+    AuthenticatedUser,
+    get_app_settings,
+    require_permission,
+    require_user,
+)
 from app.modules.candidates.schemas import (
     AccountDeleteRequest,
+    AdminCandidateDetail,
+    AdminCandidateSummary,
     CandidateProfileResponse,
     CandidateProfileUpdateRequest,
     CandidateSkillsUpdateRequest,
@@ -29,8 +38,11 @@ from app.modules.candidates.service import (
     delete_candidate_account,
     delete_education,
     delete_experience,
+    get_consented_candidate_cv_download_url,
+    get_consented_candidate_detail,
     get_consents_summary,
     get_my_profile,
+    list_consented_candidates,
     list_skills,
     record_consent,
     replace_candidate_skills,
@@ -38,6 +50,8 @@ from app.modules.candidates.service import (
     update_experience,
     update_my_profile,
 )
+from app.modules.documents.schemas import CVDownloadUrlResponse
+from app.modules.users.permissions import Permission
 
 router = APIRouter(tags=["candidates"])
 
@@ -222,3 +236,69 @@ async def delete_my_account(
         samesite="lax",
     )
     return response
+
+
+@router.get("/admin/candidates", response_model=Page[AdminCandidateSummary])
+async def admin_list_talent_pool(
+    _current: Annotated[
+        AuthenticatedUser,
+        Depends(require_permission(Permission.APPLICATIONS_READ.value)),
+    ],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    params: Annotated[PaginationParams, Depends(get_pagination_params)],
+    q: str | None = Query(default=None),
+    skill: str | None = Query(default=None),
+    is_open_to_work: bool | None = Query(default=None),
+    min_years_exp: Annotated[int | None, Query(ge=0)] = None,
+) -> Page[AdminCandidateSummary]:
+    """List candidates with active RECRUITMENT_OUTREACH consent for the admin talent pool."""
+    return await list_consented_candidates(
+        db,
+        params=params,
+        q=q,
+        skill=skill,
+        is_open_to_work=is_open_to_work,
+        min_years_exp=min_years_exp,
+    )
+
+
+@router.get("/admin/candidates/{candidate_id}", response_model=AdminCandidateDetail)
+async def admin_get_talent_pool_candidate(
+    candidate_id: UUID,
+    _current: Annotated[
+        AuthenticatedUser,
+        Depends(require_permission(Permission.APPLICATIONS_READ.value)),
+    ],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> AdminCandidateDetail:
+    """Return full profile details for a candidate with active outreach consent."""
+    return await get_consented_candidate_detail(db, candidate_id=candidate_id)
+
+
+@router.get(
+    "/admin/candidates/{candidate_id}/cvs/{cv_id}/download-url",
+    response_model=CVDownloadUrlResponse,
+    dependencies=[Depends(rate_limit("admin_cv_download", max_requests=20, window_seconds=60))],
+)
+async def admin_download_talent_pool_cv(
+    candidate_id: UUID,
+    cv_id: UUID,
+    request: Request,
+    current: Annotated[
+        AuthenticatedUser,
+        Depends(require_permission(Permission.CANDIDATES_VIEW_CV.value)),
+    ],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    storage: StorageDep,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> CVDownloadUrlResponse:
+    """Issue an audited presigned GET URL for a consented candidate's CV."""
+    return await get_consented_candidate_cv_download_url(
+        db,
+        admin_user=current.user,
+        candidate_id=candidate_id,
+        cv_id=cv_id,
+        storage=storage,
+        settings=settings,
+        ip_address=get_client_ip(request),
+    )
