@@ -1,17 +1,19 @@
 import asyncio
 from collections.abc import AsyncGenerator
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from arq.connections import ArqRedis
 from httpx import ASGITransport, AsyncClient
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.redis import create_redis_client, get_redis
+from app.core.redis import create_redis_client, get_arq_pool, get_redis
 from app.main import create_app
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -28,6 +30,7 @@ def test_settings() -> Settings:
             "ENVIRONMENT": "test",
             "DATABASE_URL": base.TEST_DATABASE_URL,
             "REDIS_URL": base.TEST_REDIS_URL,
+            "SEED_SUPER_ADMIN_EMAIL": "admin@techsphere.dev",
         }
     )
 
@@ -78,12 +81,21 @@ async def redis_client(test_settings: Settings) -> AsyncGenerator[Redis, None]:
 
 
 @pytest.fixture
+def arq_pool_mock() -> AsyncMock:
+    """Provide a mock ARQ Redis pool capturing enqueued background jobs."""
+    mock = AsyncMock(spec=ArqRedis)
+    mock.enqueue_job = AsyncMock(return_value=None)
+    return mock
+
+
+@pytest.fixture
 async def client(
     test_settings: Settings,
     db_session: AsyncSession,
     redis_client: Redis,
+    arq_pool_mock: AsyncMock,
 ) -> AsyncGenerator[AsyncClient, None]:
-    """Provide an httpx.AsyncClient wired to test DB and Redis overrides."""
+    """Provide an httpx.AsyncClient wired to test DB, Redis, and ARQ overrides."""
     app = create_app(test_settings)
 
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
@@ -92,8 +104,12 @@ async def client(
     def override_get_redis() -> Redis:
         return redis_client
 
+    def override_get_arq_pool() -> AsyncMock:
+        return arq_pool_mock
+
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_redis] = override_get_redis
+    app.dependency_overrides[get_arq_pool] = override_get_arq_pool
 
     async with AsyncClient(
         transport=ASGITransport(app=app),

@@ -12,6 +12,9 @@ from app.core.exceptions import register_exception_handlers
 from app.core.health import router as health_router
 from app.core.logging import configure_logging
 from app.core.redis import create_arq_pool, create_redis_client
+from app.modules.audit.router import router as audit_router
+from app.modules.auth.router import router as auth_router
+from app.modules.users.router import router as users_router
 
 logger = structlog.get_logger(__name__)
 
@@ -92,6 +95,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
 
     api_v1_router = APIRouter(prefix=resolved_settings.API_V1_PREFIX)
+    api_v1_router.include_router(auth_router)
+    api_v1_router.include_router(users_router)
+    api_v1_router.include_router(audit_router)
     app.include_router(api_v1_router)
 
     return app
