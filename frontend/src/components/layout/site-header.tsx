@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BriefcaseIcon, MenuIcon, XIcon } from "lucide-react";
+import { MenuIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
+import { BrandMark } from "@/components/layout/brand-mark";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -34,46 +35,49 @@ export function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">
+    <header className="sticky top-0 z-40 border-b border-border bg-background">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex items-center gap-7">
+        <div className="flex items-center gap-8">
           <Link
             href="/"
-            className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground"
+            className="flex items-center gap-2.5 text-lg font-medium tracking-tight text-foreground transition-opacity hover:opacity-85"
             onClick={() => setMobileOpen(false)}
           >
-            <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <BriefcaseIcon className="size-4" aria-hidden="true" />
-            </span>
+            <BrandMark className="size-8" />
             <span>TechSphere</span>
           </Link>
 
           <nav
             aria-label="Primary"
-            className="hidden items-center gap-1 text-sm md:flex"
+            className="hidden items-center gap-1 text-[15px] md:flex"
           >
-            {PUBLIC_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={cn(
-                  "rounded-md px-3 py-1.5 font-medium transition-colors",
-                  isActive(link.href)
-                    ? "bg-accent text-accent-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                {link.label}
-              </Link>
-            ))}
+            {PUBLIC_LINKS.map((link) => {
+              const active = isActive(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative px-3 py-1.5 font-medium transition-colors",
+                    active
+                      ? "text-foreground after:absolute after:inset-x-3 after:-bottom-[17px] after:h-0.5 after:bg-primary"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
             {user ? (
               <Link
                 href="/dashboard"
+                aria-current={isActive("/dashboard") ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-3 py-1.5 font-medium transition-colors",
+                  "relative px-3 py-1.5 font-medium transition-colors",
                   isActive("/dashboard")
-                    ? "bg-accent text-accent-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "text-foreground after:absolute after:inset-x-3 after:-bottom-[17px] after:h-0.5 after:bg-primary"
+                    : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 Dashboard
@@ -82,11 +86,12 @@ export function SiteHeader() {
             {isAdmin ? (
               <Link
                 href="/admin"
+                aria-current={isActive("/admin") ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-3 py-1.5 font-medium transition-colors",
+                  "relative px-3 py-1.5 font-medium transition-colors",
                   isActive("/admin")
-                    ? "bg-accent text-accent-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "text-foreground after:absolute after:inset-x-3 after:-bottom-[17px] after:h-0.5 after:bg-primary"
+                    : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 Admin
@@ -95,14 +100,14 @@ export function SiteHeader() {
           </nav>
         </div>
 
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-3 md:flex">
           {isLoading ? (
-            <span className="text-xs text-muted-foreground">Loading...</span>
+            <span className="font-mono text-xs text-muted-foreground">Loading...</span>
           ) : user ? (
             <>
               <Link
                 href="/dashboard/profile"
-                className="max-w-[180px] truncate text-xs font-medium text-muted-foreground hover:text-foreground"
+                className="max-w-[180px] truncate text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
                 {user.full_name}
               </Link>
@@ -112,9 +117,12 @@ export function SiteHeader() {
             </>
           ) : (
             <>
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/login">Sign in</Link>
-              </Button>
+              <Link
+                href="/login"
+                className="px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                Sign in
+              </Link>
               <Button size="sm" asChild>
                 <Link href="/register">Create account</Link>
               </Button>
@@ -124,7 +132,7 @@ export function SiteHeader() {
 
         <button
           type="button"
-          className="inline-flex size-9 items-center justify-center rounded-md border text-foreground hover:bg-muted md:hidden"
+          className="inline-flex size-10 items-center justify-center rounded-md border border-border bg-background text-foreground transition-colors hover:bg-surface md:hidden"
           aria-expanded={mobileOpen}
           aria-controls="mobile-nav"
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
@@ -139,7 +147,10 @@ export function SiteHeader() {
       </div>
 
       {mobileOpen ? (
-        <div id="mobile-nav" className="border-t bg-background px-4 py-4 md:hidden">
+        <div
+          id="mobile-nav"
+          className="border-t border-border bg-background px-4 py-5 md:hidden"
+        >
           <nav aria-label="Mobile" className="flex flex-col gap-1">
             {PUBLIC_LINKS.map((link) => (
               <Link
@@ -147,10 +158,10 @@ export function SiteHeader() {
                 href={link.href}
                 onClick={() => setMobileOpen(false)}
                 className={cn(
-                  "rounded-md px-3 py-2 text-sm font-medium",
+                  "rounded-md px-3 py-2.5 text-base font-medium transition-colors",
                   isActive(link.href)
-                    ? "bg-accent text-accent-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "bg-surface text-foreground"
+                    : "text-muted-foreground hover:bg-surface/60 hover:text-foreground"
                 )}
               >
                 {link.label}
@@ -161,10 +172,10 @@ export function SiteHeader() {
                 href="/dashboard"
                 onClick={() => setMobileOpen(false)}
                 className={cn(
-                  "rounded-md px-3 py-2 text-sm font-medium",
+                  "rounded-md px-3 py-2.5 text-base font-medium transition-colors",
                   isActive("/dashboard")
-                    ? "bg-accent text-accent-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "bg-surface text-foreground"
+                    : "text-muted-foreground hover:bg-surface/60 hover:text-foreground"
                 )}
               >
                 Dashboard
@@ -175,10 +186,10 @@ export function SiteHeader() {
                 href="/admin"
                 onClick={() => setMobileOpen(false)}
                 className={cn(
-                  "rounded-md px-3 py-2 text-sm font-medium",
+                  "rounded-md px-3 py-2.5 text-base font-medium transition-colors",
                   isActive("/admin")
-                    ? "bg-accent text-accent-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "bg-surface text-foreground"
+                    : "text-muted-foreground hover:bg-surface/60 hover:text-foreground"
                 )}
               >
                 Admin
@@ -186,24 +197,24 @@ export function SiteHeader() {
             ) : null}
           </nav>
 
-          <div className="mt-4 flex flex-col gap-2 border-t pt-4">
+          <div className="mt-5 flex flex-col gap-2.5 border-t border-border pt-5">
             {user ? (
               <>
-                <span className="px-1 text-xs text-muted-foreground">
-                  Signed in as {user.email}
+                <span className="px-1 font-mono text-xs text-muted-foreground">
+                  {user.email}
                 </span>
-                <Button variant="outline" size="sm" onClick={handleLogout}>
+                <Button variant="outline" size="default" onClick={handleLogout}>
                   Sign out
                 </Button>
               </>
             ) : (
               <>
-                <Button variant="outline" size="sm" asChild>
+                <Button variant="outline" size="default" asChild>
                   <Link href="/login" onClick={() => setMobileOpen(false)}>
                     Sign in
                   </Link>
                 </Button>
-                <Button size="sm" asChild>
+                <Button size="default" asChild>
                   <Link href="/register" onClick={() => setMobileOpen(false)}>
                     Create account
                   </Link>

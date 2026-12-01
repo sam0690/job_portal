@@ -121,7 +121,7 @@ export function createOrder(payload: {
 }): Promise<OrderInitiationResponse> {
   return authFetch<OrderInitiationResponse>("/api/v1/orders", {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
@@ -131,7 +131,7 @@ export function submitManualProof(
 ): Promise<OrderItem> {
   return authFetch<OrderItem>(`/api/v1/orders/${orderId}/manual-proof`, {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
@@ -148,7 +148,7 @@ export function verifyPaymentCallback(
     `/api/v1/payments/${encodeURIComponent(provider)}/verify`,
     {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: payload,
     }
   );
 }

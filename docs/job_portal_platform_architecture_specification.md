@@ -740,3 +740,9 @@ Development is organized into **8 dependency-ordered milestones** (M0–M7). Eac
 * **Infrastructure Tasks:** Provision Production VPS (Docker Compose + Caddy), Managed PostgreSQL 16 (PITR enabled), Cloudflare DNS/WAF/CDN, nightly encrypted `pg_dump` to B2, and uptime alerts.
 * **Testing Tasks:** Execute all 5 Playwright E2E journeys against Staging; run `k6` load tests (50–100 VUs); perform a full PostgreSQL backup-and-restore drill.
 * **Definition of Done:** All automated CI/E2E gates pass; `k6` meets p95 < 250ms target; backup restore drill succeeds; production environment is live with HTTPS, monitoring, and alerting active.
+
+---
+
+### Post-MVP Roadmap (Milestones 8–12)
+
+Milestones 0–7 are complete on `pre-dev`. Production Go-Live (Milestone 8) and Post-MVP / Phase 2 feature phases (Milestones 9–12) are tracked in [next_phases_roadmap.md](file:///home/sam069/techsphere/job_portal/docs/next_phases_roadmap.md).

@@ -21,6 +21,7 @@ export default function AboutPage() {
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 px-4 py-12 sm:px-6">
       <PageHeader
+        eyebrow="Platform"
         title="About TechSphere"
         description="An admin-managed job portal and technical learning platform built for transparency and candidate privacy."
       />
@@ -34,7 +35,7 @@ export default function AboutPage() {
               by internal TechSphere operations staff.
             </CardDescription>
           </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
+          <CardContent className="text-sm leading-relaxed text-muted-foreground">
             Candidates never have to worry about duplicate spam postings or
             unverified recruiters scraping their resumes.
           </CardContent>
@@ -48,7 +49,7 @@ export default function AboutPage() {
               public URLs.
             </CardDescription>
           </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
+          <CardContent className="text-sm leading-relaxed text-muted-foreground">
             Downloads use short-lived presigned links, and talent-pool outreach
             is strictly gated by your explicit consent settings.
           </CardContent>

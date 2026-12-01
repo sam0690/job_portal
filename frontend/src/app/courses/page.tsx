@@ -4,7 +4,7 @@ import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpenIcon, GraduationCapIcon, SearchIcon } from "lucide-react";
+import { ArrowUpRightIcon, BookOpenIcon, GraduationCapIcon, SearchIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -58,14 +58,15 @@ function CoursesCatalogContent() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-12">
       <PageHeader
+        eyebrow="Technical Curriculum"
         title="Course Catalog"
         description="Structured technical courses, lessons, and downloadable resources."
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <form onSubmit={handleSearch} className="flex flex-1 gap-2 max-w-md">
+        <form onSubmit={handleSearch} className="flex max-w-md flex-1 gap-2">
           <div className="relative flex-1">
             <SearchIcon
               className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -76,7 +77,7 @@ function CoursesCatalogContent() {
               placeholder="Search courses..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              className="pl-9"
+              className="bg-card pl-9"
             />
           </div>
           <Button type="submit" variant="outline">
@@ -84,13 +85,13 @@ function CoursesCatalogContent() {
           </Button>
         </form>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card p-1">
           {(["all", "free", "paid"] as const).map((tier) => (
             <Button
               key={tier}
               type="button"
               size="sm"
-              variant={pricing === tier ? "default" : "outline"}
+              variant={pricing === tier ? "default" : "ghost"}
               onClick={() => updateParams({ pricing: tier })}
             >
               {tier === "all" ? "All" : tier === "free" ? "Free" : "Paid"}
@@ -139,17 +140,23 @@ function CoursesCatalogContent() {
           }
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {coursesQuery.data?.items.map((course) => (
-            <Card key={course.id} className="flex flex-col justify-between overflow-hidden">
+            <Card
+              key={course.id}
+              className="group flex flex-col justify-between overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40"
+            >
               <div>
                 {course.thumbnail_url ? (
-                  <Link href={`/courses/${course.slug}`} className="block border-b bg-muted">
+                  <Link
+                    href={`/courses/${course.slug}`}
+                    className="block overflow-hidden border-b border-border bg-surface"
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={course.thumbnail_url}
                       alt={course.title}
-                      className="aspect-video w-full object-cover"
+                      className="aspect-video w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
                   </Link>
                 ) : null}
@@ -162,14 +169,18 @@ function CoursesCatalogContent() {
                           : `NPR ${Number(course.price_npr).toLocaleString()}`
                       }
                       tone={course.is_free ? "success" : "info"}
+                      className="font-mono tabular-nums"
                     />
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       {course.category ? <span>{course.category}</span> : null}
                       {course.level ? <span>· {course.level}</span> : null}
                     </div>
                   </div>
-                  <CardTitle className="pt-2 text-lg">
-                    <Link href={`/courses/${course.slug}`} className="hover:text-primary">
+                  <CardTitle className="pt-2 text-lg tracking-[-0.02em]">
+                    <Link
+                      href={`/courses/${course.slug}`}
+                      className="transition-colors hover:text-primary"
+                    >
                       {course.title}
                     </Link>
                   </CardTitle>
@@ -177,20 +188,23 @@ function CoursesCatalogContent() {
                     By {course.instructor_name}
                   </p>
                   {course.subtitle ? (
-                    <CardDescription>{course.subtitle}</CardDescription>
+                    <CardDescription className="leading-relaxed">
+                      {course.subtitle}
+                    </CardDescription>
                   ) : null}
                 </CardHeader>
               </div>
-              <CardContent className="flex items-center justify-between border-t pt-4 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1">
+              <CardContent className="flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
                   <BookOpenIcon className="size-3.5" aria-hidden="true" />
                   {course.lessons_count} lessons
                 </span>
                 <Link
                   href={`/courses/${course.slug}`}
-                  className="font-medium text-primary hover:underline"
+                  className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 group-hover:text-primary hover:underline"
                 >
                   View Course
+                  <ArrowUpRightIcon className="size-3.5" aria-hidden="true" />
                 </Link>
               </CardContent>
             </Card>

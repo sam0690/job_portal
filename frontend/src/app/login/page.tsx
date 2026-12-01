@@ -4,6 +4,7 @@ import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { BrandMark } from "@/components/layout/brand-mark";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,8 +57,11 @@ function LoginForm() {
 
   return (
     <Card className="w-full max-w-md">
-      <CardHeader>
-        <CardTitle>Sign in to TechSphere Portal</CardTitle>
+      <CardHeader className="gap-2">
+        <BrandMark className="mb-1 size-9" />
+        <CardTitle className="text-xl tracking-[-0.02em]">
+          Sign in to TechSphere Portal
+        </CardTitle>
         <CardDescription>
           Enter your email and password to access your account.
         </CardDescription>
@@ -86,7 +90,7 @@ function LoginForm() {
               <Label htmlFor="password">Password</Label>
               <Link
                 href="/forgot-password"
-                className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+                className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               >
                 Forgot password?
               </Link>
@@ -102,8 +106,8 @@ function LoginForm() {
             />
           </div>
         </CardContent>
-        <CardFooter className="mt-4 flex flex-col gap-3">
-          <Button type="submit" className="w-full" disabled={submitting}>
+        <CardFooter className="mt-5 flex flex-col gap-3">
+          <Button type="submit" size="lg" className="w-full" disabled={submitting}>
             {submitting ? "Signing in..." : "Sign in"}
           </Button>
           <p className="text-center text-xs text-muted-foreground">
@@ -123,8 +127,8 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="mx-auto flex w-full max-w-6xl items-center justify-center px-4 py-16 sm:px-6">
-      <Suspense fallback={<div className="text-sm text-muted-foreground">Loading...</div>}>
+    <div className="mx-auto flex min-h-[70vh] w-full max-w-6xl items-center justify-center px-4 py-16 sm:px-6">
+      <Suspense fallback={<div className="font-mono text-sm text-muted-foreground">Loading...</div>}>
         <LoginForm />
       </Suspense>
     </div>

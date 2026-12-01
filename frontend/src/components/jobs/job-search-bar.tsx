@@ -40,11 +40,11 @@ export function JobSearchBar({
       onSubmit={handleSubmit}
       role="search"
       aria-label="Search jobs"
-      className="flex flex-col gap-2 rounded-lg border bg-card p-2 shadow-xs sm:flex-row sm:items-center"
+      className="flex flex-col gap-2 rounded-xl border border-border bg-card p-2 transition-colors focus-within:border-primary/50 sm:flex-row sm:items-center"
     >
       <div className="relative flex-1">
         <SearchIcon
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden="true"
         />
         <Input
@@ -53,7 +53,7 @@ export function JobSearchBar({
           placeholder="Job title, skill, or company..."
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="border-0 pl-9 shadow-none focus-visible:ring-0"
+          className="h-10 border-0 bg-transparent pl-10 text-sm shadow-none focus-visible:ring-0"
         />
       </div>
 
@@ -61,7 +61,7 @@ export function JobSearchBar({
 
       <div className="relative sm:w-52">
         <MapPinIcon
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden="true"
         />
         <Input
@@ -70,11 +70,11 @@ export function JobSearchBar({
           placeholder="City or Remote"
           value={location}
           onChange={(e) => setLocation(e.target.value)}
-          className="border-0 pl-9 shadow-none focus-visible:ring-0"
+          className="h-10 border-0 bg-transparent pl-10 text-sm shadow-none focus-visible:ring-0"
         />
       </div>
 
-      <Button type="submit" className="shrink-0">
+      <Button type="submit" size="lg" className="h-10 shrink-0 px-5">
         Search Jobs
       </Button>
     </form>

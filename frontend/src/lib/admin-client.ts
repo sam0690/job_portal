@@ -296,7 +296,7 @@ export function createAdminCourse(
 ): Promise<AdminCourseDetail> {
   return authFetch<AdminCourseDetail>("/api/v1/admin/courses", {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
@@ -306,7 +306,7 @@ export function updateAdminCourse(
 ): Promise<AdminCourseDetail> {
   return authFetch<AdminCourseDetail>(`/api/v1/admin/courses/${courseId}`, {
     method: "PATCH",
-    body: JSON.stringify(payload),
+    body: payload,
   });
 }
 
@@ -326,7 +326,7 @@ export function createCourseThumbnailUploadUrl(
 ): Promise<CourseUploadIntentResponse> {
   return authFetch<CourseUploadIntentResponse>(
     `/api/v1/admin/courses/${courseId}/thumbnail/upload-url`,
-    { method: "POST", body: JSON.stringify(payload) }
+    { method: "POST", body: payload }
   );
 }
 
@@ -336,7 +336,7 @@ export function confirmCourseThumbnailUpload(
 ): Promise<AdminCourseDetail> {
   return authFetch<AdminCourseDetail>(
     `/api/v1/admin/courses/${courseId}/thumbnail/confirm`,
-    { method: "POST", body: JSON.stringify({ file_id: fileId }) }
+    { method: "POST", body: { file_id: fileId } }
   );
 }
 
@@ -346,7 +346,7 @@ export function createCourseModule(
 ): Promise<AdminCourseDetail> {
   return authFetch<AdminCourseDetail>(
     `/api/v1/admin/courses/${courseId}/modules`,
-    { method: "POST", body: JSON.stringify(payload) }
+    { method: "POST", body: payload }
   );
 }
 
@@ -357,7 +357,7 @@ export function updateCourseModule(
 ): Promise<AdminCourseDetail> {
   return authFetch<AdminCourseDetail>(
     `/api/v1/admin/courses/${courseId}/modules/${moduleId}`,
-    { method: "PATCH", body: JSON.stringify(payload) }
+    { method: "PATCH", body: payload }
   );
 }
 
@@ -387,7 +387,7 @@ export function createCourseLesson(
 ): Promise<AdminCourseDetail> {
   return authFetch<AdminCourseDetail>(
     `/api/v1/admin/courses/${courseId}/modules/${moduleId}/lessons`,
-    { method: "POST", body: JSON.stringify(payload) }
+    { method: "POST", body: payload }
   );
 }
 
@@ -398,7 +398,7 @@ export function updateCourseLesson(
 ): Promise<AdminCourseDetail> {
   return authFetch<AdminCourseDetail>(
     `/api/v1/admin/courses/${courseId}/lessons/${lessonId}`,
-    { method: "PATCH", body: JSON.stringify(payload) }
+    { method: "PATCH", body: payload }
   );
 }
 
@@ -419,7 +419,7 @@ export function createCourseResourceUploadUrl(
 ): Promise<CourseUploadIntentResponse> {
   return authFetch<CourseUploadIntentResponse>(
     `/api/v1/admin/courses/${courseId}/lessons/${lessonId}/resources/upload-url`,
-    { method: "POST", body: JSON.stringify(payload) }
+    { method: "POST", body: payload }
   );
 }
 
@@ -430,7 +430,7 @@ export function confirmCourseResourceUpload(
 ): Promise<AdminCourseDetail> {
   return authFetch<AdminCourseDetail>(
     `/api/v1/admin/courses/${courseId}/lessons/${lessonId}/resources/confirm`,
-    { method: "POST", body: JSON.stringify(payload) }
+    { method: "POST", body: payload }
   );
 }
 
@@ -466,7 +466,7 @@ export function verifyAdminManualOrder(
 ): Promise<OrderItem> {
   return authFetch<OrderItem>(`/api/v1/admin/orders/${orderId}/verify-manual`, {
     method: "POST",
-    body: JSON.stringify({ note: note || null }),
+    body: { note: note || null },
   });
 }
 
@@ -476,7 +476,7 @@ export function rejectAdminManualOrder(
 ): Promise<OrderItem> {
   return authFetch<OrderItem>(`/api/v1/admin/orders/${orderId}/reject-manual`, {
     method: "POST",
-    body: JSON.stringify({ reason: reason || null }),
+    body: { reason: reason || null },
   });
 }
 
@@ -486,7 +486,7 @@ export function refundAdminOrder(
 ): Promise<OrderItem> {
   return authFetch<OrderItem>(`/api/v1/admin/orders/${orderId}/refund`, {
     method: "POST",
-    body: JSON.stringify({ reason }),
+    body: { reason },
   });
 }
 

@@ -21,7 +21,7 @@ export function DashboardNav() {
   return (
     <nav
       aria-label="Candidate dashboard"
-      className="flex flex-wrap items-center gap-1.5 border-b pb-3"
+      className="flex flex-wrap items-center gap-1 border-b border-border"
     >
       {NAV_ITEMS.map((item) => {
         const active = pathname === item.href;
@@ -29,11 +29,12 @@ export function DashboardNav() {
           <Link
             key={item.href}
             href={item.href}
+            aria-current={active ? "page" : undefined}
             className={cn(
-              "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+              "-mb-px border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
               active
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
             )}
           >
             {item.label}

@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { BrandMark } from "@/components/layout/brand-mark";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,7 +41,7 @@ export default function RegisterPage() {
         password,
       });
       setRegisteredEmail(user.email);
-      toast.success("Account created! Check your inbox to verify your email.");
+      toast.success("Account created. Check your inbox to verify your email.");
     } catch (error) {
       const message =
         error instanceof ApiError
@@ -53,10 +54,13 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl items-center justify-center px-4 py-16 sm:px-6">
+    <div className="mx-auto flex min-h-[70vh] w-full max-w-6xl items-center justify-center px-4 py-16 sm:px-6">
       <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>Create a Candidate Account</CardTitle>
+        <CardHeader className="gap-2">
+          <BrandMark className="mb-1 size-9" />
+          <CardTitle className="text-xl tracking-[-0.02em]">
+            Create a Candidate Account
+          </CardTitle>
           <CardDescription>
             Register to apply for jobs, manage your CVs, and enroll in courses.
           </CardDescription>
@@ -75,7 +79,7 @@ export default function RegisterPage() {
               </p>
             </CardContent>
             <CardFooter>
-              <Button asChild className="w-full">
+              <Button asChild size="lg" className="w-full">
                 <Link href="/login">Go to Sign in</Link>
               </Button>
             </CardFooter>
@@ -97,7 +101,7 @@ export default function RegisterPage() {
                   minLength={2}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Jane Doe"
+                  placeholder="Aarav Shrestha"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -109,7 +113,7 @@ export default function RegisterPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="jane@example.com"
+                  placeholder="aarav@example.com"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -119,7 +123,7 @@ export default function RegisterPage() {
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+977 9800000000"
+                  placeholder="+977 9841000000"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -136,8 +140,8 @@ export default function RegisterPage() {
                 />
               </div>
             </CardContent>
-            <CardFooter className="mt-4 flex flex-col gap-3">
-              <Button type="submit" className="w-full" disabled={submitting}>
+            <CardFooter className="mt-5 flex flex-col gap-3">
+              <Button type="submit" size="lg" className="w-full" disabled={submitting}>
                 {submitting ? "Creating account..." : "Create account"}
               </Button>
               <p className="text-center text-xs text-muted-foreground">
