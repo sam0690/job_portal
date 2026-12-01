@@ -128,8 +128,101 @@ export interface JobApplication {
   cv_id: string;
   cv_title: string;
   status: ApplicationStatus;
+  cover_letter?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ApplicationStatusHistoryItem {
+  id: string;
+  from_status: ApplicationStatus | null;
+  to_status: ApplicationStatus;
+  changed_by: string | null;
+  changed_by_name: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export interface CandidateApplicationDetail extends JobApplication {
+  history: ApplicationStatusHistoryItem[];
+}
+
+export interface AdminApplication extends JobApplication {
+  candidate_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  cv_is_deleted: boolean;
+  internal_notes: string | null;
+}
+
+export interface AdminApplicationDetail extends AdminApplication {
+  history: ApplicationStatusHistoryItem[];
+}
+
+export interface PresignedDownloadResponse {
+  download_url: string;
+  expires_in: number;
+  filename: string;
+}
+
+export interface AdminCandidateSkill {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface AdminCandidateSummary {
+  user_id: string;
+  full_name: string;
+  email: string;
+  headline: string | null;
+  location: string | null;
+  years_of_experience: number | null;
+  preferred_job_type: string | null;
+  is_open_to_work: boolean;
+  profile_completeness: number;
+  skills: AdminCandidateSkill[];
+  default_cv_id: string | null;
+  consent_granted_at: string;
+}
+
+export interface AdminCandidateCVItem {
+  id: string;
+  title: string;
+  version_number: number;
+  is_default: boolean;
+  original_filename: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface AdminCandidateDetail extends AdminCandidateSummary {
+  summary: string | null;
+  expected_salary_min: number | null;
+  expected_salary_max: number | null;
+  linkedin_url: string | null;
+  portfolio_url: string | null;
+  educations: Array<{
+    id: string;
+    institution: string;
+    degree: string;
+    field_of_study: string | null;
+    start_date: string;
+    end_date: string | null;
+    is_current: boolean;
+    description: string | null;
+  }>;
+  experiences: Array<{
+    id: string;
+    company_name: string;
+    job_title: string;
+    location: string | null;
+    start_date: string;
+    end_date: string | null;
+    is_current: boolean;
+    description: string | null;
+  }>;
+  cvs: AdminCandidateCVItem[];
 }
 
 export interface CourseSummary {

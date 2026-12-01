@@ -1,6 +1,7 @@
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { authFetch } from "@/lib/auth-client";
 import type {
+  CandidateApplicationDetail,
   CompanyPublicDetail,
   JobApplication,
   JobCategory,
@@ -88,10 +89,21 @@ export function unsaveJob(jobId: string): Promise<void> {
 }
 
 export function fetchMyApplications(
-  page = 1
+  page = 1,
+  status?: string
 ): Promise<PaginatedResponse<JobApplication>> {
+  const qs = new URLSearchParams({ page: String(page), page_size: "20" });
+  if (status) qs.set("status", status);
   return authFetch<PaginatedResponse<JobApplication>>(
-    `/api/v1/applications/me?page=${page}`
+    `/api/v1/applications/me?${qs.toString()}`
+  );
+}
+
+export function fetchMyApplicationDetail(
+  applicationId: string
+): Promise<CandidateApplicationDetail> {
+  return authFetch<CandidateApplicationDetail>(
+    `/api/v1/applications/me/${applicationId}`
   );
 }
 
@@ -106,8 +118,13 @@ export function submitJobApplication(payload: {
   });
 }
 
-export function withdrawApplication(applicationId: string): Promise<void> {
-  return authFetch<void>(`/api/v1/applications/me/${applicationId}/withdraw`, {
-    method: "POST",
-  });
+export function withdrawApplication(
+  applicationId: string
+): Promise<JobApplication> {
+  return authFetch<JobApplication>(
+    `/api/v1/applications/me/${applicationId}/withdraw`,
+    {
+      method: "POST",
+    }
+  );
 }

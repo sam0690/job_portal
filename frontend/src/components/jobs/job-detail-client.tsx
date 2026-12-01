@@ -327,6 +327,18 @@ export function JobDetailClient({ job }: { job: JobDetail }) {
                       ? "Submitting..."
                       : "Submit Application"}
                   </Button>
+                  {applyMutation.isSuccess ? (
+                    <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                      Submitted!{" "}
+                      <Link
+                        href="/dashboard/applications"
+                        className="font-medium underline"
+                      >
+                        Track your application
+                      </Link>
+                      .
+                    </p>
+                  ) : null}
                 </form>
               )}
             </CardContent>

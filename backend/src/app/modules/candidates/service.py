@@ -3,13 +3,20 @@ from uuid import UUID
 
 import structlog
 from arq.connections import ArqRedis
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import Subquery, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.config import Settings
-from app.core.exceptions import BadRequestError, NotFoundError, UnauthorizedError
+from app.core.exceptions import (
+    BadRequestError,
+    ForbiddenError,
+    NotFoundError,
+    UnauthorizedError,
+)
+from app.core.pagination import Page, PaginationParams
 from app.core.security import verify_password
+from app.core.storage import StorageService
 from app.modules.audit.service import record_audit_event
 from app.modules.auth.models import RefreshToken
 from app.modules.candidates.models import (
@@ -21,6 +28,9 @@ from app.modules.candidates.models import (
     Skill,
 )
 from app.modules.candidates.schemas import (
+    AdminCandidateCVItem,
+    AdminCandidateDetail,
+    AdminCandidateSummary,
     CandidateProfileResponse,
     CandidateProfileUpdateRequest,
     ConsentRecordResponse,
@@ -33,6 +43,7 @@ from app.modules.candidates.schemas import (
     SkillResponse,
 )
 from app.modules.documents.models import CandidateCV, FileRecord
+from app.modules.documents.schemas import CVDownloadUrlResponse
 from app.modules.users.models import User
 
 logger = structlog.get_logger(__name__)
@@ -607,3 +618,369 @@ async def delete_candidate_account(
                 )
             except Exception as exc:  # pragma: no cover - defensive logging
                 logger.warning("enqueue_delete_b2_object_failed", error=str(exc), key=storage_key)
+
+
+def _latest_outreach_consent_subquery() -> Subquery:
+    return (
+        select(
+            ConsentRecord.user_id.label("user_id"),
+            ConsentRecord.granted.label("granted"),
+            ConsentRecord.created_at.label("consent_granted_at"),
+        )
+        .where(ConsentRecord.consent_type == "RECRUITMENT_OUTREACH")
+        .distinct(ConsentRecord.user_id)
+        .order_by(
+            ConsentRecord.user_id,
+            ConsentRecord.created_at.desc(),
+            ConsentRecord.id.desc(),
+        )
+        .subquery()
+    )
+
+
+async def list_consented_candidates(
+    db: AsyncSession,
+    *,
+    params: PaginationParams,
+    q: str | None = None,
+    skill: str | None = None,
+    is_open_to_work: bool | None = None,
+    min_years_exp: int | None = None,
+) -> Page[AdminCandidateSummary]:
+    """List candidates with active RECRUITMENT_OUTREACH consent for the admin talent pool."""
+    consent_subq = _latest_outreach_consent_subquery()
+
+    base_stmt = (
+        select(User, CandidateProfile, consent_subq.c.consent_granted_at)
+        .join(consent_subq, consent_subq.c.user_id == User.id)
+        .outerjoin(CandidateProfile, CandidateProfile.user_id == User.id)
+        .where(
+            consent_subq.c.granted.is_(True),
+            User.deleted_at.is_(None),
+            User.is_active.is_(True),
+            User.role == "USER",
+        )
+    )
+    count_stmt = (
+        select(func.count(User.id))
+        .select_from(User)
+        .join(consent_subq, consent_subq.c.user_id == User.id)
+        .outerjoin(CandidateProfile, CandidateProfile.user_id == User.id)
+        .where(
+            consent_subq.c.granted.is_(True),
+            User.deleted_at.is_(None),
+            User.is_active.is_(True),
+            User.role == "USER",
+        )
+    )
+
+    conditions = []
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        conditions.append(
+            or_(
+                User.full_name.ilike(pattern),
+                User.email.ilike(pattern),
+                CandidateProfile.headline.ilike(pattern),
+                CandidateProfile.location.ilike(pattern),
+            )
+        )
+    if is_open_to_work is not None:
+        conditions.append(CandidateProfile.is_open_to_work.is_(is_open_to_work))
+    if min_years_exp is not None:
+        conditions.append(CandidateProfile.years_of_experience >= min_years_exp)
+    if skill and skill.strip():
+        skill_term = skill.strip().lower()
+        skill_exists = (
+            select(CandidateSkill.candidate_id)
+            .join(Skill, Skill.id == CandidateSkill.skill_id)
+            .where(
+                CandidateSkill.candidate_id == User.id,
+                or_(
+                    func.lower(Skill.slug) == skill_term,
+                    func.lower(Skill.name) == skill_term,
+                ),
+            )
+            .exists()
+        )
+        conditions.append(skill_exists)
+
+    for cond in conditions:
+        base_stmt = base_stmt.where(cond)
+        count_stmt = count_stmt.where(cond)
+
+    total = int((await db.execute(count_stmt)).scalar_one())
+    rows = (
+        await db.execute(
+            base_stmt.order_by(consent_subq.c.consent_granted_at.desc(), User.id.desc())
+            .offset(params.offset)
+            .limit(params.page_size)
+        )
+    ).all()
+
+    user_ids = [row[0].id for row in rows]
+    skills_by_user: dict[UUID, list[SkillResponse]] = {uid: [] for uid in user_ids}
+    default_cv_by_user: dict[UUID, UUID | None] = {uid: None for uid in user_ids}
+
+    if user_ids:
+        skill_rows = (
+            await db.execute(
+                select(CandidateSkill.candidate_id, Skill)
+                .join(Skill, Skill.id == CandidateSkill.skill_id)
+                .where(CandidateSkill.candidate_id.in_(user_ids))
+                .order_by(Skill.name.asc())
+            )
+        ).all()
+        for cid, skill_obj in skill_rows:
+            skills_by_user[cid].append(
+                SkillResponse(id=skill_obj.id, name=skill_obj.name, slug=skill_obj.slug)
+            )
+
+        cv_rows = (
+            (
+                await db.execute(
+                    select(CandidateCV)
+                    .join(FileRecord, FileRecord.id == CandidateCV.file_id)
+                    .where(
+                        CandidateCV.candidate_id.in_(user_ids),
+                        CandidateCV.deleted_at.is_(None),
+                        FileRecord.upload_status == "VERIFIED",
+                    )
+                    .order_by(CandidateCV.is_default.desc(), CandidateCV.created_at.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for cv in cv_rows:
+            if default_cv_by_user[cv.candidate_id] is None:
+                default_cv_by_user[cv.candidate_id] = cv.id
+
+    items = [
+        AdminCandidateSummary(
+            user_id=user.id,
+            full_name=user.full_name,
+            email=user.email,
+            headline=profile.headline if profile else None,
+            location=profile.location if profile else None,
+            years_of_experience=profile.years_of_experience if profile else None,
+            preferred_job_type=profile.preferred_job_type if profile else None,
+            is_open_to_work=profile.is_open_to_work if profile else True,
+            profile_completeness=profile.profile_completeness if profile else 0,
+            skills=skills_by_user.get(user.id, []),
+            default_cv_id=default_cv_by_user.get(user.id),
+            consent_granted_at=granted_at,
+        )
+        for user, profile, granted_at in rows
+    ]
+    return Page.build(items, total_items=total, params=params)
+
+
+async def _ensure_consented_candidate(
+    db: AsyncSession,
+    *,
+    candidate_id: UUID,
+) -> tuple[User, datetime]:
+    user = (
+        await db.execute(
+            select(User).where(
+                User.id == candidate_id,
+                User.deleted_at.is_(None),
+                User.is_active.is_(True),
+            )
+        )
+    ).scalar_one_or_none()
+    if user is None:
+        raise NotFoundError("Candidate not found", code="CANDIDATE_NOT_FOUND")
+
+    latest_consent = (
+        await db.execute(
+            select(ConsentRecord)
+            .where(
+                ConsentRecord.user_id == candidate_id,
+                ConsentRecord.consent_type == "RECRUITMENT_OUTREACH",
+            )
+            .order_by(ConsentRecord.created_at.desc(), ConsentRecord.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    if latest_consent is None or not latest_consent.granted:
+        raise ForbiddenError(
+            "Candidate has not granted recruitment outreach consent",
+            code="CONSENT_NOT_GRANTED",
+        )
+    return user, latest_consent.created_at
+
+
+async def get_consented_candidate_detail(
+    db: AsyncSession,
+    *,
+    candidate_id: UUID,
+) -> AdminCandidateDetail:
+    """Return full profile and verified CVs for a candidate with active outreach consent."""
+    user, granted_at = await _ensure_consented_candidate(db, candidate_id=candidate_id)
+    profile = (
+        await db.execute(
+            select(CandidateProfile)
+            .options(
+                selectinload(CandidateProfile.educations),
+                selectinload(CandidateProfile.experiences),
+                selectinload(CandidateProfile.skills).joinedload(CandidateSkill.skill),
+            )
+            .where(CandidateProfile.user_id == candidate_id)
+        )
+    ).scalar_one_or_none()
+
+    cvs = (
+        (
+            await db.execute(
+                select(CandidateCV)
+                .options(joinedload(CandidateCV.file))
+                .join(FileRecord, FileRecord.id == CandidateCV.file_id)
+                .where(
+                    CandidateCV.candidate_id == candidate_id,
+                    CandidateCV.deleted_at.is_(None),
+                    FileRecord.upload_status == "VERIFIED",
+                )
+                .order_by(CandidateCV.is_default.desc(), CandidateCV.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    skills = (
+        [
+            SkillResponse(id=cs.skill.id, name=cs.skill.name, slug=cs.skill.slug)
+            for cs in profile.skills
+        ]
+        if profile is not None
+        else []
+    )
+    educations = (
+        [
+            EducationResponse(
+                id=e.id,
+                institution=e.institution,
+                degree=e.degree,
+                field_of_study=e.field_of_study,
+                start_date=e.start_date,
+                end_date=e.end_date,
+                is_current=e.is_current,
+                description=e.description,
+                created_at=e.created_at,
+                updated_at=e.updated_at,
+            )
+            for e in profile.educations
+        ]
+        if profile is not None
+        else []
+    )
+    experiences = (
+        [
+            ExperienceResponse(
+                id=exp.id,
+                company_name=exp.company_name,
+                job_title=exp.job_title,
+                location=exp.location,
+                start_date=exp.start_date,
+                end_date=exp.end_date,
+                is_current=exp.is_current,
+                description=exp.description,
+                created_at=exp.created_at,
+                updated_at=exp.updated_at,
+            )
+            for exp in profile.experiences
+        ]
+        if profile is not None
+        else []
+    )
+    cv_items = [
+        AdminCandidateCVItem(
+            id=cv.id,
+            title=cv.title,
+            version_number=cv.version_number,
+            is_default=cv.is_default,
+            original_filename=cv.file.original_filename,
+            size_bytes=cv.file.size_bytes,
+            created_at=cv.created_at,
+        )
+        for cv in cvs
+    ]
+
+    return AdminCandidateDetail(
+        user_id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        headline=profile.headline if profile else None,
+        location=profile.location if profile else None,
+        years_of_experience=profile.years_of_experience if profile else None,
+        preferred_job_type=profile.preferred_job_type if profile else None,
+        is_open_to_work=profile.is_open_to_work if profile else True,
+        profile_completeness=profile.profile_completeness if profile else 0,
+        skills=skills,
+        default_cv_id=cv_items[0].id if cv_items else None,
+        consent_granted_at=granted_at,
+        summary=profile.summary if profile else None,
+        expected_salary_min=profile.expected_salary_min if profile else None,
+        expected_salary_max=profile.expected_salary_max if profile else None,
+        linkedin_url=profile.linkedin_url if profile else None,
+        portfolio_url=profile.portfolio_url if profile else None,
+        educations=educations,
+        experiences=experiences,
+        cvs=cv_items,
+    )
+
+
+async def get_consented_candidate_cv_download_url(
+    db: AsyncSession,
+    *,
+    admin_user: User,
+    candidate_id: UUID,
+    cv_id: UUID,
+    storage: StorageService,
+    settings: Settings,
+    ip_address: str | None,
+) -> CVDownloadUrlResponse:
+    """Issue an audited presigned GET URL for a consented candidate's active CV."""
+    await _ensure_consented_candidate(db, candidate_id=candidate_id)
+
+    cv = (
+        await db.execute(
+            select(CandidateCV)
+            .options(joinedload(CandidateCV.file))
+            .where(
+                CandidateCV.id == cv_id,
+                CandidateCV.candidate_id == candidate_id,
+                CandidateCV.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if cv is None:
+        raise NotFoundError("CV not found", code="CV_NOT_FOUND")
+    if cv.file.upload_status != "VERIFIED":
+        raise BadRequestError("CV file is not verified", code="CV_NOT_VERIFIED")
+
+    await record_audit_event(
+        db,
+        actor_id=admin_user.id,
+        action="candidate_cv.admin_downloaded",
+        resource_type="candidate_cv",
+        resource_id=str(cv.id),
+        metadata={"candidate_id": str(candidate_id), "source": "talent_pool"},
+        ip_address=ip_address,
+    )
+    await db.commit()
+
+    url = await storage.create_presigned_get_url(
+        bucket_type="PRIVATE",
+        storage_key=cv.file.storage_key,
+        filename=cv.file.original_filename,
+        content_type=cv.file.content_type,
+    )
+    return CVDownloadUrlResponse(
+        download_url=url,
+        expires_in=settings.B2_PRESIGNED_GET_EXPIRE_SECONDS,
+        filename=cv.file.original_filename,
+    )

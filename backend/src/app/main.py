@@ -12,6 +12,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.health import router as health_router
 from app.core.logging import configure_logging
 from app.core.redis import create_arq_pool, create_redis_client
+from app.modules.applications.router import router as applications_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.candidates.router import router as candidates_router
@@ -106,6 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1_router.include_router(documents_router)
     api_v1_router.include_router(companies_router)
     api_v1_router.include_router(jobs_router)
+    api_v1_router.include_router(applications_router)
     app.include_router(api_v1_router)
 
     return app
