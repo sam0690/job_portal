@@ -142,7 +142,7 @@ flowchart TB
 
     subgraph DataLayer["Data & State Layer"]
         Postgres[("PostgreSQL 16\n(Primary Source of Truth + FTS)")]
-        Redis[("Redis\n(Rate Limiting + Task Queue)")]
+        Redis[("Redis 7\n(Cache + Rate Limit + ARQ + View Buffer + Locks)")]
     end
 
     subgraph External["External Managed Services"]
@@ -163,7 +163,7 @@ flowchart TB
     Browser -.->|Public Assets via CDN| B2Public
 
     FastAPI -->|SQLAlchemy Async| Postgres
-    FastAPI -->|Rate Limit / Enqueue| Redis
+    FastAPI -->|Cache / RL / Views / Locks / Enqueue| Redis
     FastAPI -->|S3 API: Presigned URLs & Metadata| B2Private
     FastAPI -->|S3 API: Upload Assets| B2Public
     FastAPI -->|Server-to-Server Verify| Payments
@@ -226,15 +226,21 @@ To avoid overengineering while still being production-ready:
 
 * **PostgreSQL 16** is our primary source of truth, handling relational data, full-text search (`tsvector` + `pg_trgm`), and transactional integrity.
 
-* **Redis + ARQ (Async Redis Queue):** Rather than introducing heavy Celery + RabbitMQ infrastructure, we use a single lightweight **Redis** instance for two justified production workloads:
+* **Redis + ARQ (Async Redis Queue):** Rather than introducing heavy Celery + RabbitMQ infrastructure, we use a single lightweight **Redis 7** instance for five strictly scoped production workloads (detailed in [Redis Architecture](#redis-architecture)):
 
-  1. **API Rate Limiting** (protecting auth endpoints, job search, and CV download endpoints from scraping/brute-force).
+  1. **Public API Response Caching:** Short-TTL caching for public jobs, categories, and course catalog endpoints only (never PII, CVs, or payment state), with explicit invalidation on admin mutations.
 
-  2. **Reliable Background Jobs via ARQ** (native `asyncio` Python worker):
+  2. **Distributed Rate Limiting:** Stacked burst + sustained windows protecting auth endpoints, public job search anti-scraping, CV upload requests, and job applications.
+
+  3. **Reliable Background Jobs via ARQ** (native `asyncio` Python worker):
 
      * Sending transactional emails with automatic retries (verification, password reset, application confirmation, purchase receipt).
 
-     * Scheduled cron tasks: auto-expiring jobs past their `expires_at` timestamp, and cleaning up orphaned `PENDING` B2 uploads older than 24 hours.
+     * Scheduled cron tasks: auto-expiring jobs past their `expires_at` timestamp, cleaning up orphaned `PENDING` B2 uploads older than 24 hours, and flushing buffered job view counts to PostgreSQL.
+
+  4. **Job View-Count Write-Behind Buffering:** High-frequency `INCR` counters in Redis flushed periodically to PostgreSQL via ARQ.
+
+  5. **Payment Webhook Idempotency Locks:** Short-lived distributed locks serializing concurrent gateway callbacks ahead of PostgreSQL `SELECT ... FOR UPDATE`.
 
 ## Phase 3: Database Design
 
@@ -399,7 +405,7 @@ erDiagram
 
 ### 4.5 API, Web & Anti-Scraping Security
 
-* Redis sliding-window rate limits (auth: 5/min/IP, CV downloads: 20/min/user, public job search: 60/min/IP).
+* Redis distributed rate limits with stacked burst + sustained windows (auth: 5/min & 20/hr/IP, public job search anti-scraping: 30/10s & 120/min/IP, CV upload requests: 5/min & 20/hr/user, job applications: 5/min & 30/hr/user, CV downloads: 20/min/user).
 
 * Server-side HTML sanitization with **`nh3`** for all rich-text fields.
 
@@ -433,7 +439,8 @@ backend/
 │       ├── core/                  # Cross-cutting infrastructure (no business logic)
 │       │   ├── config.py          # pydantic-settings typed configuration
 │       │   ├── database.py        # AsyncEngine, async_sessionmaker, Base, get_db()
-│       │   ├── redis.py           # Async Redis client & ARQ pool
+│       │   ├── redis.py           # fastapi-redis-sdk lifespan pool + redis.asyncio client & ARQ pool
+│       │   ├── rate_limit.py      # Stacked burst + sustained rate_limit dependencies
 │       │   ├── security.py        # Argon2id hashing, JWT encode/decode, opaque tokens
 │       │   ├── exceptions.py      # AppError hierarchy & FastAPI exception handlers
 │       │   ├── logging.py         # structlog JSON logging + request_id contextvar
@@ -455,7 +462,7 @@ backend/
 │       │   └── audit/
 │       └── workers/               # ARQ background worker entrypoint
 │           ├── main.py            # WorkerSettings (functions + cron_jobs)
-│           └── tasks.py           # send_email, expire_jobs, cleanup_orphaned_files
+│           └── tasks.py           # send_email, expire_jobs, cleanup_orphaned_files, flush_job_views
 └── tests/
     ├── conftest.py                # Async test DB fixture, TestClient, auth helpers
     ├── unit/
@@ -476,7 +483,88 @@ backend/
 
 * **ORM:** SQLAlchemy 2.x (Async) + `asyncpg` + Alembic. Direct session usage in services.
 
-* **Background Worker:** **ARQ (Async Redis Queue)** sharing the `asyncio` event loop for email dispatch, scheduled job expiration, and orphaned B2 file cleanup.
+* **Redis Integration:** **`fastapi-redis-sdk`** manages the FastAPI lifespan connection pool, DI-based public response caching/eviction, and `rate_limit` dependencies, paired with **`redis.asyncio`** for custom `INCR`/`GETDEL` view-count buffers and `SET NX EX` webhook locks.
+
+* **Background Worker:** **ARQ (Async Redis Queue)** sharing the `asyncio` event loop for email dispatch, scheduled job expiration, orphaned B2 file cleanup, and periodic job view-count flushing.
+
+## Redis Architecture
+
+Redis 7 acts as a pragmatic, single-instance operational store alongside PostgreSQL 16 (our source of truth). To keep the modular monolith simple and predictable, Redis usage is strictly bounded to **five scoped workloads**—never used as a primary database or for storing unrecoverable state.
+
+### 1. Five Scoped Redis Workloads
+
+| Workload | Scope & Rules | Invalidations / Lifecycle |
+| :--- | :--- | :--- |
+| **1. Public API Response Caching (`cache:`)** | **Public read-only endpoints only:** published job listings/details, job categories, and public course catalog. **Never cache PII, candidate profiles, CVs/presigned URLs, or order/payment state.** | Short TTLs (**60s–300s**) plus **explicit cache eviction** in admin mutation services (create, update, publish, expire, archive). |
+| **2. Distributed Rate Limiting (`rl:`)** | **Stacked burst + sustained windows** to stop brute-force, scraping, and abuse across **auth**, **public search anti-scraping**, **CV upload requests**, and **job applications** (plus CV downloads). | Automatic window expiration via Redis key TTLs; no manual cleanup required. |
+| **3. ARQ Background Job Queue (`arq:`)** | Async task dispatch (transactional emails) and scheduled cron jobs (job auto-expiration, orphaned B2 file cleanup, view-count flushing). | Managed natively by ARQ (`arq:queue`, `arq:job:*`, `arq:result:*` with short result retention). |
+| **4. Job View-Count Write-Behind Buffering (`views:`)** | High-frequency `INCR` on `views:job:{job_id}` during public job detail reads, avoiding row-lock contention on PostgreSQL `jobs` rows. | Periodic ARQ cron (`flush_job_views`, e.g., every 1–5 min) atomically drains counters (`GETDEL` / pipeline) and batch-updates `jobs.view_count` in PostgreSQL. |
+| **5. Payment Webhook Idempotency Locks (`lock:`)** | Short-lived distributed mutexes (`SET ... NX EX 30`) serializing concurrent duplicate eSewa/Khalti callbacks for the same transaction ID. | Auto-expires in **30s** (or explicit `DEL` in `finally`), backed by PostgreSQL `SELECT ... FOR UPDATE` and `UNIQUE (idempotency_key)`. |
+
+#### Stacked Rate-Limit Windows (Burst + Sustained)
+
+| Route Group | Key Dimension | Burst Window | Sustained Window |
+| :--- | :--- | :--- | :--- |
+| **Auth** (`/auth/login`, `/register`, `/forgot-password`) | Client IP | `5 req / 60s` | `20 req / 3600s` |
+| **Public Search Anti-Scraping** (`/jobs`, `/courses`) | Client IP | `30 req / 10s` | `120 req / 60s` |
+| **CV Upload Requests** (`/documents/cvs/upload-url`) | Authenticated User ID | `5 req / 60s` | `20 req / 3600s` |
+| **Job Applications** (`/applications`) | Authenticated User ID | `5 req / 60s` | `30 req / 3600s` |
+
+---
+
+### 2. Key Naming Conventions
+
+All Redis keys use colon-delimited namespaces (`<domain>:<entity>:<identifier>`) so memory usage, TTLs, and `SCAN`-based operations remain observable and isolated:
+
+| Prefix | Example Key Pattern | Data Type | Typical TTL | Owner |
+| :--- | :--- | :--- | :--- | :--- |
+| `cache:` | `cache:jobs:list:{query_hash}`, `cache:jobs:detail:{slug}`, `cache:categories:all`, `cache:courses:list:{query_hash}` | String (JSON) | `60s–300s` | `fastapi-redis-sdk` |
+| `rl:` | `rl:auth:burst:{ip}`, `rl:search:sustained:{ip}`, `rl:cv_upload:burst:{user_id}`, `rl:apply:sustained:{user_id}` | String / Counter | `10s–3600s` | `fastapi-redis-sdk` |
+| `arq:` | `arq:queue`, `arq:job:{job_id}`, `arq:result:{job_id}` | List / Hash / String | Queue-managed (`keep_result=300s`) | `arq` worker & API |
+| `views:` | `views:job:{job_id}` | Integer Counter | Drained every `1–5 min` | `redis.asyncio` + ARQ |
+| `lock:` | `lock:webhook:{provider}:{txn_id}` | String (`"1"`) | `30s` (`NX EX`) | `redis.asyncio` |
+
+---
+
+### 3. FastAPI Integration (`fastapi-redis-sdk` + `redis.asyncio`)
+
+We use **`fastapi-redis-sdk`** for standardized FastAPI lifespan pooling, dependency-injected response caching/eviction, and stacked `rate_limit` dependencies, while retaining **`redis.asyncio`** directly for custom atomic counters (`views:`) and distributed locks (`lock:`):
+
+* **Lifespan Pool (`core/redis.py`):** Initialize the `fastapi-redis-sdk` Redis pool, `redis.asyncio.Redis` client, and ARQ `ArqRedis` pool inside FastAPI's `lifespan` context manager, closing all pools cleanly on shutdown.
+* **DI-Based Caching & Eviction:** Public read routers (`jobs`, `categories`, `courses`) inject the `fastapi-redis-sdk` cache dependency with short TTLs (`60s–300s`). Admin mutation services (`create`, `update`, `publish`, `expire`, `archive`) call explicit cache eviction on the affected entity key and list namespace so stale listings clear immediately.
+* **Stacked `rate_limit` Dependencies (`core/rate_limit.py`):** Compose two `fastapi-redis-sdk` `rate_limit` dependencies (burst + sustained) per route group via FastAPI `Depends(...)`.
+* **Custom Counters & Locks (`redis.asyncio`):**
+  * **View Buffering:** `await redis.incr(f"views:job:{job_id}")` on public job detail reads; the ARQ `flush_job_views` cron scans `views:job:*`, atomically reads and deletes each key (`GETDEL`), and performs a bulk `UPDATE jobs SET view_count = view_count + :delta` in PostgreSQL.
+  * **Webhook Locks:** `acquired = await redis.set(f"lock:webhook:{provider}:{txn_id}", "1", nx=True, ex=30)` wraps payment gateway verification before opening the PostgreSQL transaction.
+
+---
+
+### 4. Eviction Isolation (`noeviction` vs `allkeys-lru`)
+
+Mixing durable queue/lock state with volatile cache keys requires explicit memory-policy discipline:
+
+* **Stage 1 — Single Redis Instance (Launch → ~50k MAU):**
+  * Configure Redis with **`maxmemory-policy noeviction`** and **AOF persistence (`--appendonly yes`)**.
+  * **Why `noeviction`:** Under `allkeys-lru`, a cache spike could silently evict `arq:` tasks, `views:` counters, or `lock:` keys. With `noeviction`, queue and lock keys are never dropped.
+  * **Keeping `cache:` Safe under `noeviction`:** Enforce strict short TTLs (`60s–300s`) on all `cache:` keys, cache only compact public JSON payloads (never unbounded blobs), and alert when Redis memory exceeds 70% of `maxmemory`.
+* **Stage 2 — Split Topology (High Cache Volume / Scale-Up):**
+  * If public cache memory pressure grows, split into two dedicated Redis instances:
+    1. **`redis-queue` (`noeviction` + AOF):** `arq:`, `rl:`, `views:`, `lock:`.
+    2. **`redis-cache` (`allkeys-lru`, no persistence):** `cache:` only, allowing aggressive caching without risking queue/lock integrity.
+
+---
+
+### 5. Fail-Open Behavior & Graceful Degradation
+
+Redis is an **acceleration and protection layer**, never a single point of failure for core reads or transactional integrity. Every Redis integration must fail open with structured warning logs (`structlog`) and short socket timeouts (e.g., `socket_connect_timeout=1.0s`, `socket_timeout=1.0s`):
+
+| Workload | Behavior During Redis Outage / Timeout | Integrity Guarantee |
+| :--- | :--- | :--- |
+| **`cache:` (Public Reads)** | Catch `RedisError` / timeout → log warning → bypass cache and query PostgreSQL directly. | Core public job/course reads remain `200 OK`. |
+| **`rl:` (Rate Limiting)** | Fail open (allow request through) and emit a `structlog` warning/alert. | Edge WAF (Cloudflare / Nginx) continues baseline IP throttling. |
+| **`views:` (View Buffering)** | Catch `RedisError` → skip incrementing the counter; never block or fail the job detail response. | Minor view-count metric loss is acceptable; UX is unaffected. |
+| **`lock:` (Webhook Locks)** | On `RedisError`, log warning and proceed directly to PostgreSQL verification. | PostgreSQL `SELECT ... FOR UPDATE` + `payment_transactions.idempotency_key` `UNIQUE` constraint still guarantees strict idempotency. |
+| **`arq:` (Background Queue)** | Log enqueue failure with task payload/context; critical state transitions (e.g., order `PAID`, enrollment created) remain safely committed in PostgreSQL. | `/health/ready` reports degraded Redis so operators are alerted immediately. |
 
 ## Phase 6: Frontend Design (Next.js App Router)
 
@@ -575,7 +663,7 @@ flowchart LR
     subgraph AppServer["App Server (Docker Compose)"]
         Caddy -->|/| Next["Next.js\n(Standalone)"]
         Caddy -->|/api/v1/*| API["FastAPI\n(Uvicorn Workers)"]
-        API <--> Redis[("Redis 7\n(Rate Limit + ARQ)")]
+        API <--> Redis[("Redis 7\n(Cache + RL + ARQ + Views + Locks)")]
         Worker["ARQ Worker"] <--> Redis
     end
 
@@ -589,6 +677,8 @@ flowchart LR
 ### 10.3 Containers, Secrets, Backups, CI/CD & Observability
 
 * **Containers:** Multi-stage `python:3.12-slim` (`uv`, non-root) shared by `api` and `worker`; multi-stage `node:22-alpine` (`output: "standalone"`) for Next.js.
+
+* **Redis Runtime Policy:** Stage 1 runs a single `redis:7-alpine` container with `--appendonly yes` and `maxmemory-policy noeviction` (protecting `arq:` and `lock:` keys while keeping `cache:` bounded via short TTLs); Stage 2 splits `redis-cache` (`allkeys-lru`) from `redis-queue` (`noeviction`) if cache memory grows.
 
 * **Backups & DR:** RPO ≤ 15 min (PITR), RTO ≤ 1 hour, nightly encrypted `pg_dump` to `portal-db-backups` on B2, quarterly restore drills.
 
