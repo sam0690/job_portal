@@ -44,9 +44,10 @@ class InMemoryATSStorage:
         storage_key: str,
         filename: str,
         content_type: str,
+        disposition: str = "attachment",
         expires_in: int | None = None,
     ) -> str:
-        return f"https://b2.example.test/download/{bucket_type}/{storage_key}?name={filename}"
+        return f"https://b2.example.test/download/{bucket_type}/{storage_key}?name={filename}&disposition={disposition}"
 
     def get_public_object_url(self, storage_key: str) -> str:
         return f"https://cdn.example.test/{storage_key}"
@@ -385,6 +386,25 @@ async def test_adr03_soft_deleted_cv_and_audited_admin_download(
     ).scalar_one_or_none()
     assert audit_dl is not None
     assert audit_dl.metadata_json.get("cv_is_deleted") is True
+
+    # Admin inline preview issues inline URL and records candidate_cv.admin_previewed audit log
+    preview_resp = await ats_client.get(
+        f"/api/v1/admin/applications/{app_id}/cv/download-url?disposition=inline",
+        headers={"Authorization": f"Bearer {recruiter_token}"},
+    )
+    assert preview_resp.status_code == 200, preview_resp.text
+    assert "disposition=inline" in preview_resp.json()["download_url"]
+
+    audit_preview = (
+        await db_session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "candidate_cv.admin_previewed",
+                AuditLog.resource_id == cv_id,
+            )
+        )
+    ).scalar_one_or_none()
+    assert audit_preview is not None
+    assert audit_preview.metadata_json.get("disposition") == "inline"
 
 
 async def test_consent_filtered_talent_pool(

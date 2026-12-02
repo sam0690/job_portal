@@ -107,6 +107,9 @@ async def client(
     def override_get_arq_pool() -> AsyncMock:
         return arq_pool_mock
 
+    app.state.redis = redis_client
+    app.state.arq_pool = arq_pool_mock
+
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_redis] = override_get_redis
     app.dependency_overrides[get_arq_pool] = override_get_arq_pool

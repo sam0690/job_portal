@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.pagination import Page, PaginationParams, get_pagination_params
+from app.core.rate_limit import stacked_rate_limit
 from app.core.redis import get_redis
 from app.core.storage import StorageDep
 from app.modules.auth.dependencies import (
@@ -57,7 +58,11 @@ async def get_job_categories(
     return await list_job_categories(db)
 
 
-@router.get("/jobs", response_model=Page[JobSummary])
+@router.get(
+    "/jobs",
+    response_model=Page[JobSummary],
+    dependencies=stacked_rate_limit("public_search_jobs", burst=(30, 10), sustained=(120, 60)),
+)
 async def search_public_jobs(
     db: Annotated[AsyncSession, Depends(get_db)],
     storage: StorageDep,

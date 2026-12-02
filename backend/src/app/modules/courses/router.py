@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.database import get_db
 from app.core.pagination import Page, PaginationParams, get_pagination_params
+from app.core.rate_limit import stacked_rate_limit
 from app.core.storage import StorageService, get_storage_service
 from app.modules.auth.dependencies import (
     AuthenticatedUser,
@@ -50,7 +51,11 @@ def _client_ip(request: Request) -> str | None:
 # ---------------------------------------------------------------------------
 
 
-@router.get("/courses", response_model=Page[CourseSummary])
+@router.get(
+    "/courses",
+    response_model=Page[CourseSummary],
+    dependencies=stacked_rate_limit("public_search_courses", burst=(30, 10), sustained=(120, 60)),
+)
 async def list_public_courses(
     db: Annotated[AsyncSession, Depends(get_db)],
     storage: Annotated[StorageService, Depends(get_storage_service)],

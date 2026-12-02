@@ -7,8 +7,11 @@ test.describe("Journey 3: Admin Analytics, ATS Pipeline & Audit Logs", () => {
   }) => {
     await loginViaUi(page, "admin@techsphere.dev", "SuperAdmin123!", "/admin");
 
-    await expect(page.getByText(/published jobs/i)).toBeVisible();
-    await expect(page.getByText(/paid revenue/i)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /operations command center/i })
+    ).toBeVisible();
+    await expect(page.getByText(/unreviewed applications/i)).toBeVisible();
+    await expect(page.getByText(/applicant review queue/i)).toBeVisible();
 
     await page.goto("/admin/applications");
     await expect(

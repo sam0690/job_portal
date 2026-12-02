@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     B2_PUBLIC_BUCKET: str = "portal-public"
     B2_PUBLIC_BASE_URL: str | None = None
     B2_PRESIGNED_PUT_EXPIRE_SECONDS: int = 300
-    B2_PRESIGNED_GET_EXPIRE_SECONDS: int = 90
+    B2_PRESIGNED_GET_EXPIRE_SECONDS: int = 180
     CV_MAX_SIZE_BYTES: int = 5 * 1024 * 1024
     COMPANY_LOGO_MAX_SIZE_BYTES: int = 2 * 1024 * 1024
     COURSE_THUMBNAIL_MAX_SIZE_BYTES: int = 2 * 1024 * 1024

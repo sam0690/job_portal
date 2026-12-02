@@ -8,9 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.database import get_db
 from app.core.pagination import Page, PaginationParams, get_pagination_params
-from app.core.rate_limit import get_client_ip, rate_limit
+from app.core.rate_limit import get_client_ip, rate_limit, stacked_rate_limit
 from app.core.redis import get_arq_pool
-from app.core.storage import StorageDep
+from app.core.storage import ContentDisposition, StorageDep
 from app.modules.applications.schemas import (
     AdminApplicationDetailResponse,
     AdminApplicationNotesUpdateRequest,
@@ -57,6 +57,9 @@ CandidatesViewCVAdmin = Annotated[
     "/applications",
     response_model=CandidateApplicationResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=stacked_rate_limit(
+        "job_apply", burst=(5, 60), sustained=(30, 3600), key_by="user"
+    ),
 )
 async def create_job_application(
     payload: ApplicationCreateRequest,
@@ -198,6 +201,7 @@ async def admin_download_application_cv(
     db: Annotated[AsyncSession, Depends(get_db)],
     storage: StorageDep,
     settings: Annotated[Settings, Depends(get_app_settings)],
+    disposition: ContentDisposition = Query(default="attachment"),
 ) -> CVDownloadUrlResponse:
     """Generate a short-lived presigned GET URL for an applicant's CV and record an audit log."""
     return await get_admin_application_cv_download_url(
@@ -207,4 +211,5 @@ async def admin_download_application_cv(
         storage=storage,
         settings=settings,
         ip_address=get_client_ip(request),
+        disposition=disposition,
     )

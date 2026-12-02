@@ -11,7 +11,7 @@ from sqlalchemy.orm import joinedload
 from app.core.config import Settings
 from app.core.database import uuid7
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
-from app.core.storage import StorageService, sanitize_filename
+from app.core.storage import ContentDisposition, StorageService, sanitize_filename
 from app.modules.documents.models import CandidateCV, FileRecord
 from app.modules.documents.schemas import (
     CandidateCVResponse,
@@ -224,6 +224,7 @@ async def get_cv_download_url(
     cv_id: UUID,
     storage: StorageService,
     settings: Settings,
+    disposition: ContentDisposition = "attachment",
 ) -> CVDownloadUrlResponse:
     """Issue a short-lived presigned GET URL for a verified CV owned by the user."""
     cv = await _get_owned_cv(db, cv_id=cv_id, user_id=user_id)
@@ -235,6 +236,7 @@ async def get_cv_download_url(
         storage_key=cv.file.storage_key,
         filename=cv.file.original_filename,
         content_type=cv.file.content_type,
+        disposition=disposition,
     )
     return CVDownloadUrlResponse(
         download_url=url,

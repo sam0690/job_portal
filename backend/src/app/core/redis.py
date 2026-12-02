@@ -7,8 +7,17 @@ from redis.asyncio import Redis
 
 
 def create_redis_client(redis_url: str) -> Redis:
-    """Create an async Redis client with decoded string responses."""
-    return cast(Redis, Redis.from_url(redis_url, encoding="utf-8", decode_responses=True))
+    """Create an async Redis client with short fail-open timeouts."""
+    return cast(
+        Redis,
+        Redis.from_url(
+            redis_url,
+            encoding="utf-8",
+            decode_responses=True,
+            socket_connect_timeout=1.0,
+            socket_timeout=1.0,
+        ),
+    )
 
 
 async def create_arq_pool(redis_url: str) -> ArqRedis:

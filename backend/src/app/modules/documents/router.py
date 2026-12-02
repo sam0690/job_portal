@@ -2,14 +2,14 @@ from typing import Annotated
 from uuid import UUID
 
 from arq.connections import ArqRedis
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.database import get_db
-from app.core.rate_limit import rate_limit
+from app.core.rate_limit import rate_limit, stacked_rate_limit
 from app.core.redis import get_arq_pool
-from app.core.storage import StorageDep
+from app.core.storage import ContentDisposition, StorageDep
 from app.modules.auth.dependencies import AuthenticatedUser, get_app_settings, require_user
 from app.modules.documents.schemas import (
     CandidateCVResponse,
@@ -42,6 +42,9 @@ async def list_my_cvs(
     "/upload-url",
     response_model=CVUploadIntentResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=stacked_rate_limit(
+        "cv_upload", burst=(5, 60), sustained=(20, 3600), key_by="user"
+    ),
 )
 async def request_cv_upload_url(
     payload: CVUploadIntentRequest,
@@ -89,14 +92,39 @@ async def get_my_cv_download_url(
     db: Annotated[AsyncSession, Depends(get_db)],
     storage: StorageDep,
     settings: Annotated[Settings, Depends(get_app_settings)],
+    disposition: ContentDisposition = Query(default="attachment"),
 ) -> CVDownloadUrlResponse:
-    """Generate a short-lived presigned GET URL for downloading a verified CV."""
+    """Generate a short-lived presigned GET URL for downloading or previewing a verified CV."""
     return await get_cv_download_url(
         db,
         user_id=current.user.id,
         cv_id=cv_id,
         storage=storage,
         settings=settings,
+        disposition=disposition,
+    )
+
+
+@router.get(
+    "/{cv_id}/preview-url",
+    response_model=CVDownloadUrlResponse,
+    dependencies=[Depends(rate_limit("cv_download", max_requests=20, window_seconds=60))],
+)
+async def get_my_cv_preview_url(
+    cv_id: UUID,
+    current: Annotated[AuthenticatedUser, Depends(require_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    storage: StorageDep,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> CVDownloadUrlResponse:
+    """Generate a short-lived presigned GET URL with inline disposition for previewing a verified CV."""
+    return await get_cv_download_url(
+        db,
+        user_id=current.user.id,
+        cv_id=cv_id,
+        storage=storage,
+        settings=settings,
+        disposition="inline",
     )
 
 

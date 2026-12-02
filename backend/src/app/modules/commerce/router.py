@@ -3,13 +3,14 @@ from uuid import UUID
 
 from arq.connections import ArqRedis
 from fastapi import APIRouter, Depends, Query, Request
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.exceptions import ValidationAppError
 from app.core.pagination import Page, PaginationParams, get_pagination_params
-from app.core.redis import get_arq_pool
+from app.core.redis import get_arq_pool, get_redis
 from app.modules.auth.dependencies import (
     AuthenticatedUser,
     get_current_user,
@@ -125,6 +126,7 @@ async def verify_payment_callback(
     db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
     arq_pool: Annotated[ArqRedis, Depends(get_arq_pool)],
+    redis: Annotated[Redis, Depends(get_redis)],
 ) -> PaymentVerifyResponse:
     """Verify a payment callback from eSewa or Khalti on behalf of the order owner."""
     normalized = _normalize_provider(provider)
@@ -134,6 +136,7 @@ async def verify_payment_callback(
         payload=payload,
         settings=settings,
         arq_pool=arq_pool,
+        redis=redis,
         actor_user=current.user,
         event_type="VERIFY",
         ip_address=_client_ip(request),
@@ -147,6 +150,7 @@ async def handle_payment_webhook(
     db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
     arq_pool: Annotated[ArqRedis, Depends(get_arq_pool)],
+    redis: Annotated[Redis, Depends(get_redis)],
 ) -> PaymentVerifyResponse:
     """Idempotent public webhook endpoint verified cryptographically & server-to-server."""
     normalized = _normalize_provider(provider)
@@ -177,6 +181,7 @@ async def handle_payment_webhook(
         payload=verify_payload,
         settings=settings,
         arq_pool=arq_pool,
+        redis=redis,
         actor_user=None,
         event_type="WEBHOOK",
         ip_address=_client_ip(request),

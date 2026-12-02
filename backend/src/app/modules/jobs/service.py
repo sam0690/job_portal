@@ -2,7 +2,9 @@ import re
 from datetime import UTC, datetime
 from uuid import UUID
 
+import structlog
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +32,8 @@ from app.modules.jobs.schemas import (
     JobUpdateRequest,
 )
 from app.modules.jobs.state_machine import JobStatus, validate_job_transition
+
+logger = structlog.get_logger(__name__)
 
 _SLUG_NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
 
@@ -231,7 +235,7 @@ async def record_job_view(
     redis: Redis,
     viewer_key: str,
 ) -> None:
-    """Increment total and daily job view counters with Redis 1-hour unique dedupe."""
+    """Buffer job view increments in Redis with 1-hour unique dedupe (fail-open)."""
     stmt = select(Job.id).where(
         Job.slug == slug,
         Job.deleted_at.is_(None),
@@ -241,32 +245,72 @@ async def record_job_view(
     if job_id is None:
         raise NotFoundError("Job not found", code="JOB_NOT_FOUND")
 
-    dedupe_key = f"job_view:{job_id}:{viewer_key}"
-    is_unique = bool(await redis.set(dedupe_key, "1", ex=3600, nx=True))
+    dedupe_key = f"views:dedupe:{job_id}:{viewer_key}"
+    try:
+        is_unique = bool(await redis.set(dedupe_key, "1", ex=3600, nx=True))
+        pipe = redis.pipeline()
+        pipe.incr(f"views:job:{job_id}")
+        if is_unique:
+            pipe.incr(f"views:job_unique:{job_id}")
+        await pipe.execute()
+    except (RedisError, TimeoutError, OSError) as exc:
+        logger.warning("job_view_buffer_failed", job_id=str(job_id), error=str(exc))
 
-    await db.execute(update(Job).where(Job.id == job_id).values(views_count=Job.views_count + 1))
+
+async def flush_buffered_job_views(db: AsyncSession, redis: Redis) -> int:
+    """Drain Redis views:job:* counters atomically and flush them to PostgreSQL."""
+    total_keys = [key async for key in redis.scan_iter(match="views:job:*")]
+    if not total_keys:
+        return 0
 
     today = datetime.now(UTC).date()
-    unique_inc = 1 if is_unique else 0
-    upsert_stmt = (
-        pg_insert(JobDailyStat)
-        .values(
-            job_id=job_id,
-            stat_date=today,
-            views_count=1,
-            unique_views_count=unique_inc,
-            applications_count=0,
+    flushed_jobs = 0
+    for total_key in total_keys:
+        job_id_str = total_key.removeprefix("views:job:")
+        try:
+            job_id = UUID(job_id_str)
+        except ValueError:
+            continue
+
+        unique_key = f"views:job_unique:{job_id}"
+        pipe = redis.pipeline()
+        pipe.getdel(total_key)
+        pipe.getdel(unique_key)
+        raw_total, raw_unique = await pipe.execute()
+
+        total_inc = int(raw_total or 0)
+        unique_inc = int(raw_unique or 0)
+        if total_inc <= 0 and unique_inc <= 0:
+            continue
+
+        if total_inc > 0:
+            await db.execute(
+                update(Job).where(Job.id == job_id).values(views_count=Job.views_count + total_inc)
+            )
+
+        upsert_stmt = (
+            pg_insert(JobDailyStat)
+            .values(
+                job_id=job_id,
+                stat_date=today,
+                views_count=total_inc,
+                unique_views_count=unique_inc,
+                applications_count=0,
+            )
+            .on_conflict_do_update(
+                index_elements=[JobDailyStat.job_id, JobDailyStat.stat_date],
+                set_={
+                    "views_count": JobDailyStat.views_count + total_inc,
+                    "unique_views_count": JobDailyStat.unique_views_count + unique_inc,
+                },
+            )
         )
-        .on_conflict_do_update(
-            index_elements=[JobDailyStat.job_id, JobDailyStat.stat_date],
-            set_={
-                "views_count": JobDailyStat.views_count + 1,
-                "unique_views_count": JobDailyStat.unique_views_count + unique_inc,
-            },
-        )
-    )
-    await db.execute(upsert_stmt)
-    await db.commit()
+        await db.execute(upsert_stmt)
+        flushed_jobs += 1
+
+    if flushed_jobs > 0:
+        await db.commit()
+    return flushed_jobs
 
 
 async def list_saved_jobs(

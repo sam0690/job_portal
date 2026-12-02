@@ -213,10 +213,11 @@ export function updateAdminApplicationNotes(
 }
 
 export function getAdminApplicationCvDownloadUrl(
-  applicationId: string
+  applicationId: string,
+  disposition: "inline" | "attachment" = "attachment"
 ): Promise<PresignedDownloadResponse> {
   return authFetch<PresignedDownloadResponse>(
-    `/api/v1/admin/applications/${applicationId}/cv/download-url`
+    `/api/v1/admin/applications/${applicationId}/cv/download-url?disposition=${disposition}`
   );
 }
 
@@ -254,10 +255,11 @@ export function fetchAdminCandidateDetail(
 
 export function getAdminCandidateCvDownloadUrl(
   candidateId: string,
-  cvId: string
+  cvId: string,
+  disposition: "inline" | "attachment" = "attachment"
 ): Promise<PresignedDownloadResponse> {
   return authFetch<PresignedDownloadResponse>(
-    `/api/v1/admin/candidates/${candidateId}/cvs/${cvId}/download-url`
+    `/api/v1/admin/candidates/${candidateId}/cvs/${cvId}/download-url?disposition=${disposition}`
   );
 }
 

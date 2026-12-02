@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.database import get_db
-from app.core.rate_limit import get_client_ip, rate_limit
+from app.core.rate_limit import get_client_ip, rate_limit, stacked_rate_limit
 from app.core.redis import get_arq_pool
 from app.modules.auth.dependencies import AuthenticatedUser, get_app_settings, require_user
 from app.modules.auth.schemas import (
@@ -65,7 +65,7 @@ def _clear_refresh_cookie(response: Response, *, settings: Settings) -> None:
     "/register",
     response_model=UserPublicResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(rate_limit("auth_register", max_requests=5, window_seconds=300))],
+    dependencies=stacked_rate_limit("auth_register", burst=(5, 60), sustained=(20, 3600)),
 )
 async def register(
     request: Request,
@@ -87,7 +87,7 @@ async def register(
 @router.post(
     "/login",
     response_model=AuthResponse,
-    dependencies=[Depends(rate_limit("auth_login", max_requests=10, window_seconds=60))],
+    dependencies=stacked_rate_limit("auth_login", burst=(5, 60), sustained=(20, 3600)),
 )
 async def login(
     request: Request,
@@ -158,7 +158,7 @@ async def logout(
 @router.post(
     "/verify-email",
     response_model=MessageResponse,
-    dependencies=[Depends(rate_limit("auth_verify_email", max_requests=10, window_seconds=300))],
+    dependencies=stacked_rate_limit("auth_verify_email", burst=(5, 60), sustained=(20, 3600)),
 )
 async def verify_email(
     request: Request,
@@ -177,7 +177,7 @@ async def verify_email(
 @router.post(
     "/forgot-password",
     response_model=MessageResponse,
-    dependencies=[Depends(rate_limit("auth_forgot_password", max_requests=5, window_seconds=300))],
+    dependencies=stacked_rate_limit("auth_forgot_password", burst=(5, 60), sustained=(20, 3600)),
 )
 async def forgot_password(
     request: Request,
@@ -202,7 +202,7 @@ async def forgot_password(
 @router.post(
     "/reset-password",
     response_model=MessageResponse,
-    dependencies=[Depends(rate_limit("auth_reset_password", max_requests=10, window_seconds=300))],
+    dependencies=stacked_rate_limit("auth_reset_password", burst=(5, 60), sustained=(20, 3600)),
 )
 async def reset_password(
     request: Request,
