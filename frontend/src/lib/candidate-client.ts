@@ -146,8 +146,13 @@ export function confirmCVUpload(cvId: string): Promise<CandidateCV> {
   });
 }
 
-export function getCVDownloadUrl(cvId: string): Promise<CVDownloadUrlResponse> {
-  return authFetch<CVDownloadUrlResponse>(`/api/v1/cvs/${cvId}/download-url`);
+export function getCVDownloadUrl(
+  cvId: string,
+  disposition: "inline" | "attachment" = "attachment"
+): Promise<CVDownloadUrlResponse> {
+  return authFetch<CVDownloadUrlResponse>(
+    `/api/v1/cvs/${cvId}/download-url?disposition=${disposition}`
+  );
 }
 
 export function setDefaultCV(cvId: string): Promise<CandidateCV> {

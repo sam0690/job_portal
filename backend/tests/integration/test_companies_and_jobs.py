@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from httpx import AsyncClient
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +16,7 @@ from app.core.storage import BucketType, StoredObjectMetadata, get_storage_servi
 from app.main import create_app
 from app.modules.audit.models import AuditLog
 from app.modules.candidates.models import Skill
-from app.modules.jobs.service import sync_scheduled_and_expired_jobs
+from app.modules.jobs.service import flush_buffered_job_views, sync_scheduled_and_expired_jobs
 from app.modules.users.models import User, UserPermission
 from app.modules.users.permissions import Permission, UserRole
 from app.seed import seed_job_categories, seed_skills, seed_super_admin
@@ -235,6 +236,7 @@ async def test_companies_and_jobs_rbac_and_logo_upload(
 async def test_jobs_fts_lifecycle_bookmarks_and_cron(
     portal_client: AsyncClient,
     db_session: AsyncSession,
+    redis_client: Redis,
     test_settings: Settings,
 ) -> None:
     await seed_super_admin(db_session, test_settings)
@@ -314,10 +316,16 @@ async def test_jobs_fts_lifecycle_bookmarks_and_cron(
     assert search_resp.json()["meta"]["total_items"] == 1
     assert search_resp.json()["items"][0]["slug"] == job_slug
 
-    # View tracking
+    # View tracking (buffered in Redis, then flushed to PostgreSQL)
     view_resp = await portal_client.post(f"/api/v1/jobs/{job_slug}/view")
     assert view_resp.status_code == 204
-    detail_resp = await portal_client.get(f"/api/v1/jobs/{job_slug}")
+    assert await redis_client.get(f"views:job:{job_id}") == "1"
+    flushed = await flush_buffered_job_views(db_session, redis_client)
+    assert flushed == 1
+    detail_resp = await portal_client.get(
+        f"/api/v1/jobs/{job_slug}",
+        headers={"Authorization": f"Bearer {seeker_token}"},
+    )
     assert detail_resp.status_code == 200
     assert detail_resp.json()["views_count"] == 1
 

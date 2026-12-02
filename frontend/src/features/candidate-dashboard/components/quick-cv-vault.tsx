@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ExternalLinkIcon,
   EyeIcon,
   FileTextIcon,
   FileUpIcon,
@@ -12,6 +11,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PdfPreviewFrame } from "@/components/ui/pdf-preview-frame";
 import {
   Card,
   CardContent,
@@ -67,8 +67,6 @@ export function QuickCvVault({
   const defaultCv =
     verifiedCvs.find((cv) => cv.is_default) ?? verifiedCvs[0] ?? null;
 
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewFilename, setPreviewFilename] = useState<string>("");
   const [previewOpen, setPreviewOpen] = useState(false);
 
   const [title, setTitle] = useState("");
@@ -76,16 +74,23 @@ export function QuickCvVault({
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState(false);
 
-  const previewMutation = useMutation({
-    mutationFn: (cvId: string) => getCVDownloadUrl(cvId),
+  const previewQuery = useQuery({
+    queryKey: ["quick-cv-preview-url", defaultCv?.id],
+    queryFn: () => getCVDownloadUrl(defaultCv!.id, "inline"),
+    enabled: Boolean(previewOpen && defaultCv),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
+  const downloadMutation = useMutation({
+    mutationFn: (cvId: string) => getCVDownloadUrl(cvId, "attachment"),
     onSuccess: (res) => {
-      setPreviewUrl(res.download_url);
-      setPreviewFilename(res.filename);
-      setPreviewOpen(true);
+      window.open(res.download_url, "_blank", "noopener,noreferrer");
     },
     onError: (err) => {
       toast.error(
-        err instanceof ApiError ? err.message : "Failed to load CV preview"
+        err instanceof ApiError ? err.message : "Failed to download CV"
       );
     },
   });
@@ -200,14 +205,9 @@ export function QuickCvVault({
                 variant="outline"
                 size="sm"
                 className="flex-1"
-                disabled={previewMutation.isPending}
-                onClick={() => previewMutation.mutate(defaultCv.id)}
+                onClick={() => setPreviewOpen(true)}
               >
-                {previewMutation.isPending ? (
-                  <Loader2Icon className="size-3.5 animate-spin" />
-                ) : (
-                  <EyeIcon className="size-3.5" />
-                )}
+                <EyeIcon className="size-3.5" />
                 Preview PDF
               </Button>
             ) : null}
@@ -229,34 +229,37 @@ export function QuickCvVault({
         <DialogContent className="sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle className="truncate">
-              {previewFilename || "CV Preview"}
+              {previewQuery.data?.filename ??
+                defaultCv?.original_filename ??
+                "CV Preview"}
             </DialogTitle>
             <DialogDescription>
               Short-lived private presigned preview link.
             </DialogDescription>
           </DialogHeader>
-          <div className="h-[65vh] w-full overflow-hidden rounded-lg border border-border bg-muted">
-            {previewUrl ? (
-              <iframe
-                src={previewUrl}
-                title={previewFilename || "CV PDF Preview"}
-                className="h-full w-full"
-              />
-            ) : null}
-          </div>
+          <PdfPreviewFrame
+            previewUrl={previewQuery.data?.download_url}
+            title={
+              previewQuery.data?.filename ??
+              defaultCv?.original_filename ??
+              "CV PDF Preview"
+            }
+            isLoading={previewQuery.isLoading}
+            isError={previewQuery.isError}
+            errorMessage={
+              previewQuery.error instanceof ApiError
+                ? previewQuery.error.message
+                : undefined
+            }
+            onRetry={() => void previewQuery.refetch()}
+            onDownload={
+              defaultCv
+                ? () => downloadMutation.mutate(defaultCv.id)
+                : undefined
+            }
+            isDownloading={downloadMutation.isPending}
+          />
           <DialogFooter>
-            {previewUrl ? (
-              <Button variant="outline" size="sm" asChild>
-                <a
-                  href={previewUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <ExternalLinkIcon className="size-3.5" />
-                  Open in New Tab
-                </a>
-              </Button>
-            ) : null}
             <Button size="sm" onClick={() => setPreviewOpen(false)}>
               Close
             </Button>

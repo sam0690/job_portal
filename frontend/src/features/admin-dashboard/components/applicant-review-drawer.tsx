@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckIcon,
-  ExternalLinkIcon,
   FileTextIcon,
   Loader2Icon,
   LockIcon,
@@ -15,6 +14,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { PdfPreviewFrame } from "@/components/ui/pdf-preview-frame";
 import {
   Sheet,
   SheetContent,
@@ -66,10 +66,24 @@ export function ApplicantReviewDrawer({
 
   const cvUrlQuery = useQuery({
     queryKey: ["admin-application-cv-url", applicationId],
-    queryFn: () => getAdminApplicationCvDownloadUrl(applicationId!),
+    queryFn: () => getAdminApplicationCvDownloadUrl(applicationId!, "inline"),
     enabled: Boolean(applicationId && canViewCv && detail && !detail.cv_is_deleted),
-    staleTime: 60_000,
+    staleTime: 0,
+    gcTime: 0,
     retry: false,
+  });
+
+  const downloadCvMutation = useMutation({
+    mutationFn: () =>
+      getAdminApplicationCvDownloadUrl(applicationId!, "attachment"),
+    onSuccess: (res) => {
+      window.open(res.download_url, "_blank", "noopener,noreferrer");
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to download CV"
+      );
+    },
   });
 
   const statusMutation = useMutation({
@@ -259,25 +273,11 @@ export function ApplicantReviewDrawer({
 
           {/* Right Pane: Audited Short-Lived B2 Inline PDF Viewer */}
           <div className="flex flex-col bg-surface/30 p-6 lg:col-span-7 lg:overflow-hidden">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <FileTextIcon className="size-4 text-primary" />
-                <span>
-                  {detail?.cv_title ?? "Resume PDF"} (Audited B2 Presigned View)
-                </span>
-              </div>
-              {cvUrlQuery.data?.download_url ? (
-                <Button variant="outline" size="xs" asChild>
-                  <a
-                    href={cvUrlQuery.data.download_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <ExternalLinkIcon className="size-3" />
-                    Open PDF
-                  </a>
-                </Button>
-              ) : null}
+            <div className="mb-3 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+              <FileTextIcon className="size-4 text-primary" />
+              <span>
+                {detail?.cv_title ?? "Resume PDF"} (Audited B2 Presigned View)
+              </span>
             </div>
 
             {!canViewCv ? (
@@ -299,22 +299,22 @@ export function ApplicantReviewDrawer({
                   The candidate removed this CV file from their vault.
                 </p>
               </div>
-            ) : cvUrlQuery.isLoading || detailQuery.isLoading ? (
-              <div className="flex flex-1 items-center justify-center rounded-lg border border-border bg-card">
-                <Loader2Icon className="size-5 animate-spin text-muted-foreground" />
-              </div>
-            ) : cvUrlQuery.data?.download_url ? (
-              <div className="min-h-[380px] flex-1 overflow-hidden rounded-lg border border-border bg-card">
-                <iframe
-                  src={cvUrlQuery.data.download_url}
-                  title={cvUrlQuery.data.filename}
-                  className="h-full w-full"
-                />
-              </div>
             ) : (
-              <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border bg-card p-6 text-xs text-muted-foreground">
-                Unable to load presigned PDF preview.
-              </div>
+              <PdfPreviewFrame
+                previewUrl={cvUrlQuery.data?.download_url}
+                title={cvUrlQuery.data?.filename ?? detail?.cv_title ?? "Resume PDF"}
+                isLoading={detailQuery.isLoading || cvUrlQuery.isLoading}
+                isError={cvUrlQuery.isError}
+                errorMessage={
+                  cvUrlQuery.error instanceof ApiError
+                    ? cvUrlQuery.error.message
+                    : undefined
+                }
+                onRetry={() => void cvUrlQuery.refetch()}
+                onDownload={() => downloadCvMutation.mutate()}
+                isDownloading={downloadCvMutation.isPending}
+                className="min-h-[380px] flex-1"
+              />
             )}
           </div>
         </div>

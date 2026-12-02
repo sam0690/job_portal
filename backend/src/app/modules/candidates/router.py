@@ -10,7 +10,7 @@ from app.core.database import get_db
 from app.core.pagination import Page, PaginationParams, get_pagination_params
 from app.core.rate_limit import get_client_ip, rate_limit
 from app.core.redis import get_arq_pool
-from app.core.storage import StorageDep
+from app.core.storage import ContentDisposition, StorageDep
 from app.modules.auth.dependencies import (
     AuthenticatedUser,
     get_app_settings,
@@ -291,6 +291,7 @@ async def admin_download_talent_pool_cv(
     db: Annotated[AsyncSession, Depends(get_db)],
     storage: StorageDep,
     settings: Annotated[Settings, Depends(get_app_settings)],
+    disposition: ContentDisposition = Query(default="attachment"),
 ) -> CVDownloadUrlResponse:
     """Issue an audited presigned GET URL for a consented candidate's CV."""
     return await get_consented_candidate_cv_download_url(
@@ -301,4 +302,5 @@ async def admin_download_talent_pool_cv(
         storage=storage,
         settings=settings,
         ip_address=get_client_ip(request),
+        disposition=disposition,
     )

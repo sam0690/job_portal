@@ -6,6 +6,7 @@ import structlog
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.core.cache import public_cache_middleware
 from app.core.config import Settings, get_settings
 from app.core.database import create_db_engine_and_sessionmaker, uuid7
 from app.core.exceptions import register_exception_handlers
@@ -76,6 +77,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def cache_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        return await public_cache_middleware(request, call_next)
 
     @app.middleware("http")
     async def request_context_middleware(

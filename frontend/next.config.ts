@@ -10,6 +10,7 @@ const cspDirectives = [
   "img-src 'self' data: blob: https://*.backblazeb2.com",
   "font-src 'self' data:",
   "connect-src 'self' http://localhost:8000 https://*.backblazeb2.com https://*.sentry.io https://rc-epay.esewa.com.np https://epay.esewa.com.np https://a.khalti.com",
+  "frame-src 'self' https://*.backblazeb2.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self' https://rc-epay.esewa.com.np https://epay.esewa.com.np",

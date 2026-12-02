@@ -15,7 +15,7 @@ from app.core.exceptions import (
     NotFoundError,
 )
 from app.core.pagination import Page, PaginationParams
-from app.core.storage import StorageService
+from app.core.storage import ContentDisposition, StorageService
 from app.modules.applications.models import ApplicationStatusHistory, JobApplication
 from app.modules.applications.schemas import (
     AdminApplicationDetailResponse,
@@ -496,6 +496,7 @@ async def get_admin_application_cv_download_url(
     storage: StorageService,
     settings: Settings,
     ip_address: str | None,
+    disposition: ContentDisposition = "attachment",
 ) -> CVDownloadUrlResponse:
     """Issue a short-lived presigned GET URL for an applicant's CV (ADR-03) and audit it."""
     app = await _load_application(db, application_id=application_id)
@@ -503,10 +504,15 @@ async def get_admin_application_cv_download_url(
     if cv.file.upload_status != "VERIFIED":
         raise BadRequestError("CV file is not available for download", code="CV_NOT_VERIFIED")
 
+    audit_action = (
+        "candidate_cv.admin_previewed"
+        if disposition == "inline"
+        else "candidate_cv.admin_downloaded"
+    )
     await record_audit_event(
         db,
         actor_id=admin_user.id,
-        action="candidate_cv.admin_downloaded",
+        action=audit_action,
         resource_type="candidate_cv",
         resource_id=str(cv.id),
         metadata={
@@ -514,6 +520,7 @@ async def get_admin_application_cv_download_url(
             "job_id": str(app.job_id),
             "candidate_id": str(app.candidate_id),
             "cv_is_deleted": cv.deleted_at is not None,
+            "disposition": disposition,
         },
         ip_address=ip_address,
     )
@@ -524,6 +531,7 @@ async def get_admin_application_cv_download_url(
         storage_key=cv.file.storage_key,
         filename=cv.file.original_filename,
         content_type=cv.file.content_type,
+        disposition=disposition,
     )
     return CVDownloadUrlResponse(
         download_url=url,

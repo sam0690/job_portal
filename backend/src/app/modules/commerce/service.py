@@ -1,8 +1,13 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID
 
+import structlog
 from arq.connections import ArqRedis
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -45,6 +50,8 @@ from app.modules.notifications.templates import (
     build_payment_receipt_email,
 )
 from app.modules.users.models import User
+
+logger = structlog.get_logger(__name__)
 
 
 def _to_transaction_response(tx: PaymentTransaction) -> PaymentTransactionResponse:
@@ -377,6 +384,43 @@ def _resolve_order_id_from_payload(
     )
 
 
+@asynccontextmanager
+async def _webhook_idempotency_lock(
+    redis: Redis | None,
+    *,
+    provider: str,
+    order_id: UUID,
+    ttl_seconds: int = 30,
+) -> AsyncIterator[None]:
+    """Acquire a short-lived Redis lock to serialize concurrent webhook callbacks (fail-open)."""
+    if redis is None:
+        yield
+        return
+
+    lock_key = f"lock:webhook:{provider}:{order_id}"
+    acquired = False
+    try:
+        acquired = bool(await redis.set(lock_key, "1", nx=True, ex=ttl_seconds))
+    except (RedisError, TimeoutError, OSError) as exc:
+        logger.warning("webhook_lock_redis_unavailable", lock_key=lock_key, error=str(exc))
+        yield
+        return
+
+    if not acquired:
+        raise ConflictError(
+            "Payment verification already in progress",
+            code="WEBHOOK_IN_PROGRESS",
+        )
+
+    try:
+        yield
+    finally:
+        try:
+            await redis.delete(lock_key)
+        except (RedisError, TimeoutError, OSError) as exc:
+            logger.warning("webhook_lock_release_failed", lock_key=lock_key, error=str(exc))
+
+
 async def verify_or_handle_webhook(
     db: AsyncSession,
     *,
@@ -384,12 +428,39 @@ async def verify_or_handle_webhook(
     payload: PaymentVerifyRequest,
     settings: Settings,
     arq_pool: ArqRedis,
+    redis: Redis | None = None,
     actor_user: User | None = None,
     event_type: str = "VERIFY",
     ip_address: str | None = None,
 ) -> PaymentVerifyResponse:
     """Verify gateway payment server-to-server and idempotently unlock enrollment."""
     order_id, gateway_payload = _resolve_order_id_from_payload(provider, payload)
+    async with _webhook_idempotency_lock(redis, provider=provider, order_id=order_id):
+        return await _verify_or_handle_webhook_locked(
+            db,
+            order_id=order_id,
+            gateway_payload=gateway_payload,
+            provider=provider,
+            settings=settings,
+            arq_pool=arq_pool,
+            actor_user=actor_user,
+            event_type=event_type,
+            ip_address=ip_address,
+        )
+
+
+async def _verify_or_handle_webhook_locked(
+    db: AsyncSession,
+    *,
+    order_id: UUID,
+    gateway_payload: dict[str, Any],
+    provider: PaymentProvider,
+    settings: Settings,
+    arq_pool: ArqRedis,
+    actor_user: User | None,
+    event_type: str,
+    ip_address: str | None,
+) -> PaymentVerifyResponse:
     snapshot = await _load_order(db, order_id, for_update=False)
 
     if actor_user is not None and snapshot.user_id != actor_user.id:

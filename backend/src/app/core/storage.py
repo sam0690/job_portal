@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 BucketType = Literal["PRIVATE", "PUBLIC"]
+ContentDisposition = Literal["inline", "attachment"]
 
 _FILENAME_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -108,9 +109,10 @@ class StorageService:
         storage_key: str,
         filename: str,
         content_type: str = "application/pdf",
+        disposition: ContentDisposition = "attachment",
         expires_in: int | None = None,
     ) -> str:
-        """Generate a short-lived presigned GET URL with forced attachment disposition."""
+        """Generate a short-lived presigned GET URL with inline or attachment disposition."""
         client = self._get_client()
         bucket = self.resolve_bucket(bucket_type)
         ttl = expires_in or self._settings.B2_PRESIGNED_GET_EXPIRE_SECONDS
@@ -122,7 +124,7 @@ class StorageService:
                 "Bucket": bucket,
                 "Key": storage_key,
                 "ResponseContentType": content_type,
-                "ResponseContentDisposition": f'attachment; filename="{safe_name}"',
+                "ResponseContentDisposition": f'{disposition}; filename="{safe_name}"',
             },
             ExpiresIn=ttl,
         )

@@ -49,3 +49,49 @@ async def test_storage_service_raises_when_unconfigured() -> None:
             content_length=1024,
         )
     assert exc_info.value.code == "STORAGE_NOT_CONFIGURED"
+
+
+async def test_storage_service_presigned_get_url_disposition_and_ttl() -> None:
+    from unittest.mock import MagicMock
+
+    settings = Settings(
+        _env_file=None,
+        B2_ENDPOINT_URL="https://s3.us-east-005.backblazeb2.com",
+        B2_KEY_ID="test-key",
+        B2_APPLICATION_KEY="test-secret",
+    )
+    assert 120 <= settings.B2_PRESIGNED_GET_EXPIRE_SECONDS <= 300
+
+    storage = StorageService(settings)
+    mock_client = MagicMock()
+    mock_client.generate_presigned_url.return_value = "https://s3.example.test/signed"
+    storage._client = mock_client
+
+    url_inline = await storage.create_presigned_get_url(
+        bucket_type="PRIVATE",
+        storage_key="cvs/u1/f1.pdf",
+        filename="My Resume (2026).pdf",
+        content_type="application/pdf",
+        disposition="inline",
+    )
+    assert url_inline == "https://s3.example.test/signed"
+    _, kwargs_inline = mock_client.generate_presigned_url.call_args
+    assert kwargs_inline["Params"]["ResponseContentType"] == "application/pdf"
+    assert (
+        kwargs_inline["Params"]["ResponseContentDisposition"]
+        == 'inline; filename="My_Resume_2026_.pdf"'
+    )
+    assert kwargs_inline["ExpiresIn"] == settings.B2_PRESIGNED_GET_EXPIRE_SECONDS
+
+    await storage.create_presigned_get_url(
+        bucket_type="PRIVATE",
+        storage_key="cvs/u1/f1.pdf",
+        filename="My Resume (2026).pdf",
+        content_type="application/pdf",
+        disposition="attachment",
+    )
+    _, kwargs_att = mock_client.generate_presigned_url.call_args
+    assert (
+        kwargs_att["Params"]["ResponseContentDisposition"]
+        == 'attachment; filename="My_Resume_2026_.pdf"'
+    )

@@ -16,7 +16,7 @@ from app.core.exceptions import (
 )
 from app.core.pagination import Page, PaginationParams
 from app.core.security import verify_password
-from app.core.storage import StorageService
+from app.core.storage import ContentDisposition, StorageService
 from app.modules.audit.service import record_audit_event
 from app.modules.auth.models import RefreshToken
 from app.modules.candidates.models import (
@@ -942,6 +942,7 @@ async def get_consented_candidate_cv_download_url(
     storage: StorageService,
     settings: Settings,
     ip_address: str | None,
+    disposition: ContentDisposition = "attachment",
 ) -> CVDownloadUrlResponse:
     """Issue an audited presigned GET URL for a consented candidate's active CV."""
     await _ensure_consented_candidate(db, candidate_id=candidate_id)
@@ -962,13 +963,22 @@ async def get_consented_candidate_cv_download_url(
     if cv.file.upload_status != "VERIFIED":
         raise BadRequestError("CV file is not verified", code="CV_NOT_VERIFIED")
 
+    audit_action = (
+        "candidate_cv.admin_previewed"
+        if disposition == "inline"
+        else "candidate_cv.admin_downloaded"
+    )
     await record_audit_event(
         db,
         actor_id=admin_user.id,
-        action="candidate_cv.admin_downloaded",
+        action=audit_action,
         resource_type="candidate_cv",
         resource_id=str(cv.id),
-        metadata={"candidate_id": str(candidate_id), "source": "talent_pool"},
+        metadata={
+            "candidate_id": str(candidate_id),
+            "source": "talent_pool",
+            "disposition": disposition,
+        },
         ip_address=ip_address,
     )
     await db.commit()
@@ -978,6 +988,7 @@ async def get_consented_candidate_cv_download_url(
         storage_key=cv.file.storage_key,
         filename=cv.file.original_filename,
         content_type=cv.file.content_type,
+        disposition=disposition,
     )
     return CVDownloadUrlResponse(
         download_url=url,

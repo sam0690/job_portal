@@ -44,9 +44,10 @@ class InMemoryStorageService:
         storage_key: str,
         filename: str,
         content_type: str = "application/pdf",
+        disposition: str = "attachment",
         expires_in: int | None = None,
     ) -> str:
-        return f"https://b2.example.test/download/{bucket_type}/{storage_key}?name={filename}"
+        return f"https://b2.example.test/download/{bucket_type}/{storage_key}?name={filename}&disposition={disposition}"
 
     async def head_object(
         self,
@@ -287,6 +288,22 @@ async def test_cv_upload_verify_spoof_rejection_isolation_and_delete(
     )
     assert dl_resp.status_code == 200
     assert storage_key in dl_resp.json()["download_url"]
+    assert "disposition=attachment" in dl_resp.json()["download_url"]
+
+    # Inline preview URL works via ?disposition=inline and /preview-url
+    preview_resp = await candidate_client.get(
+        f"/api/v1/cvs/{cv_id}/download-url?disposition=inline",
+        headers=headers_a,
+    )
+    assert preview_resp.status_code == 200
+    assert "disposition=inline" in preview_resp.json()["download_url"]
+
+    preview_alias_resp = await candidate_client.get(
+        f"/api/v1/cvs/{cv_id}/preview-url",
+        headers=headers_a,
+    )
+    assert preview_alias_resp.status_code == 200
+    assert "disposition=inline" in preview_alias_resp.json()["download_url"]
 
     dl_forbidden = await candidate_client.get(
         f"/api/v1/cvs/{cv_id}/download-url",

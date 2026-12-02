@@ -12,7 +12,7 @@ import {
   UploadIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { AdminNav } from "@/components/admin/admin-nav";
+import { AdminShell } from "@/features/admin-dashboard/components/admin-shell";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +22,6 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CardListSkeleton } from "@/components/ui/loading-skeleton";
-import { PageHeader } from "@/components/ui/page-header";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { AdminCourseDetail } from "@/types/portal";
@@ -250,9 +249,11 @@ function AdminCourseBuilderContent({ courseId }: { courseId: string }) {
   const course = courseQuery.data;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
+    <AdminShell
+      title={course.title}
+      description={`Slug: /courses/${course.slug}`}
+      actions={
+        <div className="flex items-center gap-2">
           <Link
             href="/admin/courses"
             className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
@@ -260,18 +261,13 @@ function AdminCourseBuilderContent({ courseId }: { courseId: string }) {
             <ArrowLeftIcon className="size-3.5" />
             All Courses
           </Link>
-          <PageHeader
-            title={course.title}
-            description={`Slug: /courses/${course.slug}`}
-          />
-        </div>
-        <div className="flex items-center gap-2">
           <StatusBadge
             label={course.is_published ? "Published" : "Draft"}
-            tone={course.is_published ? "success" : "neutral"}
+            tone={course.is_published ? "success" : "warning"}
           />
           <Button
             type="button"
+            size="sm"
             variant={course.is_published ? "outline" : "default"}
             disabled={togglePublishMutation.isPending}
             onClick={() => togglePublishMutation.mutate(!course.is_published)}
@@ -279,8 +275,8 @@ function AdminCourseBuilderContent({ courseId }: { courseId: string }) {
             {course.is_published ? "Unpublish" : "Publish Course"}
           </Button>
         </div>
-      </div>
-      <AdminNav />
+      }
+    >
 
       <div className="grid gap-6 lg:grid-cols-3">
         <CourseMetadataCard
@@ -532,7 +528,7 @@ function AdminCourseBuilderContent({ courseId }: { courseId: string }) {
           )}
         </CardContent>
       </Card>
-    </div>
+    </AdminShell>
   );
 }
 
