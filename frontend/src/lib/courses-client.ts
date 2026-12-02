@@ -25,7 +25,8 @@ export interface CourseSearchParams {
 }
 
 export function fetchPublicCourses(
-  params: CourseSearchParams = {}
+  params: CourseSearchParams = {},
+  options: { signal?: AbortSignal } = {}
 ): Promise<PaginatedResponse<CourseSummary>> {
   const qs = new URLSearchParams();
   if (params.q) qs.set("q", params.q);
@@ -38,7 +39,8 @@ export function fetchPublicCourses(
   if (params.page_size) qs.set("page_size", String(params.page_size));
   const query = qs.toString();
   return apiFetch<PaginatedResponse<CourseSummary>>(
-    `/api/v1/courses${query ? `?${query}` : ""}`
+    `/api/v1/courses${query ? `?${query}` : ""}`,
+    { signal: options.signal }
   );
 }
 

@@ -33,7 +33,8 @@ export interface JobSearchParams {
 }
 
 export function fetchPublicJobs(
-  params: JobSearchParams = {}
+  params: JobSearchParams = {},
+  options: { signal?: AbortSignal } = {}
 ): Promise<PaginatedResponse<JobSummary>> {
   const qs = new URLSearchParams();
   if (params.q) qs.set("q", params.q);
@@ -46,7 +47,8 @@ export function fetchPublicJobs(
   if (params.page_size) qs.set("page_size", String(params.page_size));
   const query = qs.toString();
   return apiFetch<PaginatedResponse<JobSummary>>(
-    `/api/v1/jobs${query ? `?${query}` : ""}`
+    `/api/v1/jobs${query ? `?${query}` : ""}`,
+    { signal: options.signal }
   );
 }
 

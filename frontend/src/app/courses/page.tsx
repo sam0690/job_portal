@@ -1,10 +1,17 @@
 "use client";
 
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRightIcon, BookOpenIcon, GraduationCapIcon, SearchIcon } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  ArrowUpRightIcon,
+  BookOpenIcon,
+  GraduationCapIcon,
+  Loader2Icon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -19,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { CardListSkeleton } from "@/components/ui/loading-skeleton";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useDebounce } from "@/hooks/use-debounce";
 import { fetchPublicCourses } from "@/lib/courses-client";
 import { isServiceUnavailableError } from "@/lib/jobs-client";
 
@@ -29,32 +37,74 @@ function CoursesCatalogContent() {
   const pricing = (searchParams.get("pricing") ?? "all") as "all" | "free" | "paid";
   const page = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
   const [searchInput, setSearchInput] = useState(q);
+  const debouncedSearch = useDebounce(searchInput, 350);
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const lastSyncedQueryRef = useRef(q);
 
   const coursesQuery = useQuery({
     queryKey: ["public-courses", { q, pricing, page }],
-    queryFn: () =>
-      fetchPublicCourses({
-        q: q || undefined,
-        pricing,
-        page,
-        page_size: 12,
-      }),
+    queryFn: ({ signal }) =>
+      fetchPublicCourses(
+        {
+          q: q || undefined,
+          pricing,
+          page,
+          page_size: 12,
+        },
+        { signal }
+      ),
+    placeholderData: keepPreviousData,
     retry: false,
   });
 
-  function updateParams(updates: Record<string, string>) {
+  function updateParams(
+    updates: Record<string, string>,
+    options: { replace?: boolean } = {}
+  ) {
     const next = new URLSearchParams(searchParams.toString());
     for (const [k, v] of Object.entries(updates)) {
       if (v && v !== "all") next.set(k, v);
       else next.delete(k);
     }
     if (!("page" in updates)) next.delete("page");
-    router.push(`/courses${next.toString() ? `?${next.toString()}` : ""}`);
+    const url = `/courses${next.toString() ? `?${next.toString()}` : ""}`;
+    if (options.replace) {
+      router.replace(url, { scroll: false });
+    } else {
+      router.push(url);
+    }
+  }
+
+  // Sync local input when URL `q` changes externally (e.g. Reset filters, Back/Forward)
+  useEffect(() => {
+    if (q !== lastSyncedQueryRef.current) {
+      lastSyncedQueryRef.current = q;
+      setSearchInput(q);
+    }
+  }, [q]);
+
+  // Trigger debounced live search
+  useEffect(() => {
+    const cleanQ = debouncedSearch.trim();
+    if (cleanQ === lastSyncedQueryRef.current) return;
+    lastSyncedQueryRef.current = cleanQ;
+    updateParams({ q: cleanQ }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
+
+  function handleClearSearch() {
+    setSearchInput("");
+    searchInputRef.current?.focus();
+    lastSyncedQueryRef.current = "";
+    updateParams({ q: "" }, { replace: true });
   }
 
   function handleSearch(e: FormEvent) {
     e.preventDefault();
-    updateParams({ q: searchInput.trim() });
+    const cleanQ = searchInput.trim();
+    lastSyncedQueryRef.current = cleanQ;
+    updateParams({ q: cleanQ }, { replace: true });
   }
 
   return (
@@ -73,12 +123,32 @@ function CoursesCatalogContent() {
               aria-hidden="true"
             />
             <Input
+              ref={searchInputRef}
               type="search"
+              aria-label="Search courses"
               placeholder="Search courses..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              className="bg-card pl-9"
+              className="bg-card pr-14 pl-9 [&::-webkit-search-cancel-button]:appearance-none"
             />
+            <div className="absolute top-1/2 right-2.5 flex -translate-y-1/2 items-center gap-1.5">
+              {coursesQuery.isFetching ? (
+                <Loader2Icon
+                  className="size-4 animate-spin text-muted-foreground"
+                  aria-label="Searching courses"
+                />
+              ) : null}
+              {searchInput ? (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  aria-label="Clear course search"
+                  className="rounded-sm p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <XIcon className="size-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
           </div>
           <Button type="submit" variant="outline">
             Search
@@ -140,7 +210,11 @@ function CoursesCatalogContent() {
           }
         />
       ) : (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div
+          className={`grid gap-5 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${
+            coursesQuery.isPlaceholderData ? "opacity-60" : "opacity-100"
+          }`}
+        >
           {coursesQuery.data?.items.map((course) => (
             <Card
               key={course.id}

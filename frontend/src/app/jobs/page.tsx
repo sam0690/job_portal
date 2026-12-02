@@ -2,7 +2,7 @@
 
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BriefcaseIcon } from "lucide-react";
 import { JobCard } from "@/components/jobs/job-card";
 import { JobSearchBar } from "@/components/jobs/job-search-bar";
@@ -40,21 +40,28 @@ function JobsDirectoryContent() {
       "public-jobs",
       { q, location, workMode, jobType, experienceLevel, category, page },
     ],
-    queryFn: () =>
-      fetchPublicJobs({
-        q: q || undefined,
-        location: location || undefined,
-        work_mode: workMode || undefined,
-        job_type: jobType || undefined,
-        experience_level: experienceLevel || undefined,
-        category: category || undefined,
-        page,
-        page_size: 15,
-      }),
+    queryFn: ({ signal }) =>
+      fetchPublicJobs(
+        {
+          q: q || undefined,
+          location: location || undefined,
+          work_mode: workMode || undefined,
+          job_type: jobType || undefined,
+          experience_level: experienceLevel || undefined,
+          category: category || undefined,
+          page,
+          page_size: 15,
+        },
+        { signal }
+      ),
+    placeholderData: keepPreviousData,
     retry: false,
   });
 
-  function updateParams(updates: Record<string, string>) {
+  function updateParams(
+    updates: Record<string, string>,
+    options: { replace?: boolean } = {}
+  ) {
     const next = new URLSearchParams(searchParams.toString());
     for (const [key, val] of Object.entries(updates)) {
       if (val) {
@@ -66,11 +73,16 @@ function JobsDirectoryContent() {
     if (!("page" in updates)) {
       next.delete("page");
     }
-    router.push(`/jobs${next.toString() ? `?${next.toString()}` : ""}`);
+    const url = `/jobs${next.toString() ? `?${next.toString()}` : ""}`;
+    if (options.replace) {
+      router.replace(url, { scroll: false });
+    } else {
+      router.push(url);
+    }
   }
 
   function clearFilters() {
-    router.push("/jobs");
+    router.replace("/jobs", { scroll: false });
   }
 
   const hasFilters = Boolean(
@@ -86,9 +98,16 @@ function JobsDirectoryContent() {
       />
 
       <JobSearchBar
+        live
+        isLoading={jobsQuery.isFetching}
         initialQuery={q}
         initialLocation={location}
-        onSearch={(vals) => updateParams({ q: vals.q, location: vals.location })}
+        onSearch={(vals) =>
+          updateParams(
+            { q: vals.q, location: vals.location },
+            { replace: true }
+          )
+        }
       />
 
       <div className="flex flex-wrap items-center gap-2.5">
@@ -197,7 +216,11 @@ function JobsDirectoryContent() {
             Showing {jobsQuery.data?.items.length} of{" "}
             {jobsQuery.data?.meta.total_items} open role(s)
           </div>
-          <div className="flex flex-col gap-3">
+          <div
+            className={`flex flex-col gap-3 transition-opacity ${
+              jobsQuery.isPlaceholderData ? "opacity-60" : "opacity-100"
+            }`}
+          >
             {jobsQuery.data?.items.map((job) => (
               <JobCard key={job.id} job={job} />
             ))}
