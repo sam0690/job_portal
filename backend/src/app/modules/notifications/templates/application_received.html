@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Application received: {{ job_title }} — TechSphere{% endblock %}
+{% block preheader %}Your application for {{ job_title }} at {{ company_name }} has been received.{% endblock %}
+
+{% block content %}
+  <div style="margin-bottom:14px;">
+    {{ status_badge("Applied", "warning") }}
+  </div>
+  <h1 style="margin:0 0 12px 0;font-family:'Chivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:22px;font-weight:700;line-height:28px;letter-spacing:-0.02em;color:#06525c;">
+    Application received
+  </h1>
+  <p style="margin:0 0 14px 0;font-family:'Chivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:23px;color:#06525c;">
+    Hi {{ full_name }},
+  </p>
+  <p style="margin:0 0 18px 0;font-family:'Chivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:23px;color:#2f737d;">
+    We have received your application. You can track status updates and hiring team notes anytime from your TechSphere Portal dashboard.
+  </p>
+
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#ebf0ee;border:1px solid #dce5e2;border-radius:8px;">
+    {{ detail_row("Role", job_title) }}
+    {{ detail_row("Company", company_name) }}
+    {{ detail_row("Status", "Applied", is_last=true) }}
+  </table>
+
+  {{ cta_button(dashboard_applications_url, "Track Application") }}
+{% endblock %}

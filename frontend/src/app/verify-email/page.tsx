@@ -16,6 +16,20 @@ import {
 import { ApiError, apiFetch } from "@/lib/api-client";
 import type { MessageResponse } from "@/types/auth";
 
+const verificationRequests = new Map<string, Promise<MessageResponse>>();
+
+function verifyEmailOnce(token: string): Promise<MessageResponse> {
+  const existing = verificationRequests.get(token);
+  if (existing) return existing;
+
+  const request = apiFetch<MessageResponse>("/api/v1/auth/verify-email", {
+    method: "POST",
+    body: { token },
+  });
+  verificationRequests.set(token, request);
+  return request;
+}
+
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
@@ -35,10 +49,7 @@ function VerifyEmailContent() {
 
     void (async () => {
       try {
-        const res = await apiFetch<MessageResponse>("/api/v1/auth/verify-email", {
-          method: "POST",
-          body: { token },
-        });
+        const res = await verifyEmailOnce(token);
         if (active) {
           setStatus("success");
           setMessage(res.message);

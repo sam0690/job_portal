@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Order refunded ({{ order_number }}) — TechSphere{% endblock %}
+{% block preheader %}Your order {{ order_number }} for {{ course_title }} has been refunded.{% endblock %}
+
+{% block content %}
+  <div style="margin-bottom:14px;">
+    {{ status_badge("Refunded", "danger") }}
+  </div>
+  <h1 style="margin:0 0 12px 0;font-family:'Chivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:22px;font-weight:700;line-height:28px;letter-spacing:-0.02em;color:#06525c;">
+    Order refunded
+  </h1>
+  <p style="margin:0 0 14px 0;font-family:'Chivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:23px;color:#06525c;">
+    Hi {{ full_name }},
+  </p>
+  <p style="margin:0 0 18px 0;font-family:'Chivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:23px;color:#2f737d;">
+    Your order <span style="font-family:'Chivo Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;color:#06525c;">{{ order_number }}</span> has been refunded, and the associated course enrollment has been revoked.
+  </p>
+
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#ebf0ee;border:1px solid #dce5e2;border-radius:8px;">
+    {{ detail_row("Order Number", order_number, is_mono=true) }}
+    {{ detail_row("Course", course_title) }}
+    {{ detail_row("Refund Amount", "NPR " ~ amount_npr, is_mono=true, is_last=true) }}
+  </table>
+
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:16px;background-color:#fff1f2;border:1px solid #fecdd3;border-radius:6px;">
+    <tr>
+      <td style="padding:12px 14px;font-family:'Chivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#881337;">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:#881337;margin-bottom:4px;">Refund Reason</div>
+        {{ reason }}
+      </td>
+    </tr>
+  </table>
+
+  {{ cta_button(dashboard_orders_url, "View Order History") }}
+{% endblock %}

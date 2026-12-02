@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}Application update: {{ job_title }} ({{ status_label }}) — TechSphere{% endblock %}
+{% block preheader %}Your application for {{ job_title }} at {{ company_name }} is now {{ status_label }}.{% endblock %}
+
+{% block content %}
+  <div style="margin-bottom:14px;">
+    {{ status_badge(status_label, status_tone) }}
+  </div>
+  <h1 style="margin:0 0 12px 0;font-family:'Chivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:22px;font-weight:700;line-height:28px;letter-spacing:-0.02em;color:#06525c;">
+    Application status updated
+  </h1>
+  <p style="margin:0 0 14px 0;font-family:'Chivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:23px;color:#06525c;">
+    Hi {{ full_name }},
+  </p>
+  <p style="margin:0 0 18px 0;font-family:'Chivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:23px;color:#2f737d;">
+    Your application for <strong style="color:#06525c;">{{ job_title }}</strong> at <strong style="color:#06525c;">{{ company_name }}</strong> has moved to <strong style="color:#06525c;">{{ status_label }}</strong>.
+  </p>
+
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#ebf0ee;border:1px solid #dce5e2;border-radius:8px;">
+    {{ detail_row("Role", job_title) }}
+    {{ detail_row("Company", company_name) }}
+    {{ detail_row("Current Status", status_label, is_last=true) }}
+  </table>
+
+  {% if note %}
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:16px;background-color:#f7f9f8;border:1px solid #dce5e2;border-left:3px solid #06525c;border-radius:6px;">
+    <tr>
+      <td style="padding:12px 14px;font-family:'Chivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#06525c;">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:#2f737d;margin-bottom:4px;">Note from the hiring team</div>
+        {{ note }}
+      </td>
+    </tr>
+  </table>
+  {% endif %}
+
+  {{ cta_button(dashboard_applications_url, "View Application Timeline") }}
+{% endblock %}
