@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import {
   AlertCircleIcon,
   DownloadIcon,
@@ -11,10 +12,21 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
+const PdfCanvasViewer = dynamic(() => import("./pdf-canvas-viewer"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full flex-col gap-3 p-5">
+      <Skeleton className="h-6 w-1/3" />
+      <Skeleton className="h-4 w-2/3" />
+      <Skeleton className="flex-1 w-full" />
+    </div>
+  ),
+});
+
 interface PdfPreviewFrameProps {
   /** Presigned inline PDF URL, or undefined while loading / on error. */
   previewUrl?: string;
-  /** Accessible title for the iframe. */
+  /** Accessible title for the PDF viewer. */
   title: string;
   /** Whether the presigned URL is currently being fetched. */
   isLoading: boolean;
@@ -33,8 +45,8 @@ interface PdfPreviewFrameProps {
 }
 
 /**
- * Shared inline PDF iframe viewer with loading skeleton, expired-link retry,
- * Open in New Tab, and explicit Download PDF actions.
+ * Shared chromeless single-page PDF viewer with loading skeleton, expired-link
+ * / CORS retry fallback, Open in New Tab, and explicit Download PDF actions.
  */
 export function PdfPreviewFrame({
   previewUrl,
@@ -47,13 +59,14 @@ export function PdfPreviewFrame({
   isDownloading = false,
   className = "h-[65vh]",
 }: PdfPreviewFrameProps) {
-  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
-  const [erroredUrl, setErroredUrl] = useState<string | null>(null);
+  const [renderError, setRenderError] = useState<{
+    url: string;
+    message: string;
+  } | null>(null);
 
-  const iframeLoading = Boolean(
-    previewUrl && loadedUrl !== previewUrl && erroredUrl !== previewUrl
-  );
-  const hasError = isError || (Boolean(previewUrl) && erroredUrl === previewUrl);
+  const activeRenderError =
+    previewUrl && renderError?.url === previewUrl ? renderError.message : null;
+  const hasError = isError || Boolean(activeRenderError);
 
   return (
     <div className="flex flex-1 flex-col gap-3 min-h-0">
@@ -84,7 +97,7 @@ export function PdfPreviewFrame({
       </div>
 
       <div
-        className={`relative w-full overflow-hidden rounded-lg border border-border bg-card ${className}`}
+        className={`relative w-full overflow-hidden rounded-lg border border-border bg-muted/40 ${className}`}
       >
         {hasError ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -94,11 +107,19 @@ export function PdfPreviewFrame({
                 Unable to load PDF preview
               </p>
               <p className="max-w-sm text-xs text-muted-foreground">
-                {errorMessage ||
-                  "The presigned link may have expired or failed to load."}
+                {activeRenderError ||
+                  errorMessage ||
+                  "The presigned link may have expired or been blocked by bucket CORS."}
               </p>
             </div>
-            <Button variant="outline" size="sm" onClick={onRetry}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setRenderError(null);
+                onRetry();
+              }}
+            >
               <RefreshCwIcon className="size-3.5" />
               Retry
             </Button>
@@ -110,23 +131,14 @@ export function PdfPreviewFrame({
             <Skeleton className="flex-1 w-full" />
           </div>
         ) : (
-          <>
-            {iframeLoading ? (
-              <div className="pointer-events-none absolute inset-0 z-10 flex flex-col gap-3 bg-card p-5">
-                <Skeleton className="h-6 w-1/3" />
-                <Skeleton className="h-4 w-2/3" />
-                <Skeleton className="flex-1 w-full" />
-              </div>
-            ) : null}
-            <iframe
-              key={previewUrl}
-              src={previewUrl}
-              title={title}
-              className="h-full w-full"
-              onLoad={() => setLoadedUrl(previewUrl)}
-              onError={() => setErroredUrl(previewUrl)}
-            />
-          </>
+          <PdfCanvasViewer
+            key={previewUrl}
+            fileUrl={previewUrl}
+            title={title}
+            onLoadError={(message) =>
+              setRenderError({ url: previewUrl, message })
+            }
+          />
         )}
       </div>
     </div>
