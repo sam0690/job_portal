@@ -23,7 +23,7 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen || uv sync
 ENV PATH="/app/.venv/bin:$PATH"
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8040", "--reload"]
 
 FROM base AS prod
 RUN groupadd --system --gid 10001 appgroup \
@@ -37,4 +37,4 @@ USER appuser
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONPATH="/app/src"
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8040"]
