@@ -1,4 +1,21 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-portal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-job_portal}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-portal} -d $${POSTGRES_DB:-job_portal}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - portal_net
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -33,10 +50,13 @@ services:
       - .env.production
     environment:
       ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-portal}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-job_portal}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
     command: >
       sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2"
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
@@ -57,9 +77,12 @@ services:
       - .env.production
     environment:
       ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-portal}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-job_portal}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
     command: ["arq", "app.workers.main.WorkerSettings"]
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
     networks:
@@ -106,6 +129,7 @@ services:
       - portal_net
 
 volumes:
+  pgdata:
   redisdata:
   caddy_data:
   caddy_config:
