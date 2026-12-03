@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: help up down logs ps build migrate revision seed backend-sync backend-lint backend-test frontend-install frontend-lint frontend-build openapi-sync e2e load-test backup-drill test lint
+.PHONY: help up down logs ps build prod-up prod-down prod-logs prod-ps prod-seed migrate revision seed backend-sync backend-lint backend-test frontend-install frontend-lint frontend-build openapi-sync e2e load-test backup-drill test lint
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -19,6 +19,35 @@ ps: ## List Docker Compose services
 
 build: ## Build Docker Compose images
 	docker compose build
+
+prod-up: ## Start production stack using .env.production
+	docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+
+prod-down: ## Stop production stack
+	docker compose --env-file .env.production -f docker-compose.prod.yml down
+
+prod-logs: ## Follow production stack logs
+	docker compose --env-file .env.production -f docker-compose.prod.yml logs -f
+
+prod-ps: ## List production stack services
+	docker compose --env-file .env.production -f docker-compose.prod.yml ps
+
+prod-seed: ## Seed super admin, base skills, and job categories in prod (no mock data)
+	printf '%s\n' \
+	  'import asyncio' \
+	  'from app.core.config import get_settings' \
+	  'from app.core.database import create_db_engine_and_sessionmaker' \
+	  'from app.seed import seed_super_admin, seed_skills, seed_job_categories' \
+	  'async def main():' \
+	  '    s = get_settings()' \
+	  '    e, sm = create_db_engine_and_sessionmaker(s)' \
+	  '    async with sm() as db:' \
+	  '        await seed_super_admin(db, s)' \
+	  '        await seed_skills(db)' \
+	  '        await seed_job_categories(db)' \
+	  '    await e.dispose()' \
+	  'asyncio.run(main())' \
+	| docker compose --env-file .env.production -f docker-compose.prod.yml exec -T api python -
 
 migrate: ## Run Alembic migrations inside backend
 	cd backend && uv run alembic upgrade head
