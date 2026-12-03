@@ -1,6 +1,7 @@
 # Environment & secrets
 .env
 .env.local
+.env.production
 .env.*.local
 
 # Python / uv
@@ -36,3 +37,6 @@ Thumbs.db
 backups/
 frontend/playwright-report/
 frontend/test-results/
+
+# Local deployment notes
+docs/cloudflare_tunnel_setup.md

@@ -1,8 +1,4 @@
-{
-	email {$ACME_EMAIL:admin@techsphere.dev}
-}
-
-{$DOMAIN:localhost} {
+:80 {
 	encode zstd gzip
 
 	header {
@@ -17,8 +13,8 @@
 	@backend path /api/v1/* /health/*
 	handle @backend {
 		reverse_proxy api:8000 {
-			header_up X-Forwarded-Proto {scheme}
-			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Proto https
+			header_up X-Real-IP {http.request.header.CF-Connecting-IP}
 		}
 	}
 
